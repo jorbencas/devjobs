@@ -29,7 +29,6 @@
 
 - [Requisitos](#requisitos)
 - [Despliegue](#despliegue)
-- [Bot API interactivo](#bot-api-interactivo-telegram_botpy)
 - [Uploader a Telegram](#uploader-a-telegram-subir_videospy)
 - [CLI consolidada (`tg_toolbox`)](#cli-consolidada-tg_toolbox)
 - [Estructura](#estructura)
@@ -59,7 +58,7 @@ docker compose up
 
 ### 🐳 Arrancar cada contenedor
 
-Los servicios del `docker-compose.yml` son `telegram` (CLI), `uploader` (daemon) y `telegram_bot` (Bot API). Puedes arrancarlos por separado:
+Los servicios del `docker-compose.yml` son `telegram` (CLI) y `uploader` (daemon). Puedes arrancarlos por separado:
 
 ```bash
 cd downloader_telegram
@@ -69,9 +68,6 @@ docker compose up -d telegram
 
 # Daemon uploader (contenedor telegram-uploader-sendo)
 docker compose up -d uploader
-
-# Bot API (contenedor telegram-bot)
-docker compose up -d telegram_bot
 
 # Todos a la vez
 docker compose up -d
@@ -83,58 +79,33 @@ Comandos útiles por contenedor:
 # Estado
 docker ps --filter name=telegram-downloader
 docker ps --filter name=telegram-uploader-sendo
-docker ps --filter name=telegram-bot
 
 # Logs
 docker compose logs -f telegram
 docker compose logs -f uploader
-docker compose logs -f telegram_bot
 
 # Parar / reiniciar
 docker compose stop telegram
 docker compose restart uploader
-docker compose stop telegram_bot
 
 # Parar y eliminar todos los contenedores del compose
 docker compose down
 ```
 
-> El servicio `telegram` se queda vivo (`tail -f /dev/null`) para poder entrar con `docker exec` (ver comando `tg_menu` más abajo). El `uploader` y el `telegram_bot` se levantan como daemons con `restart: unless-stopped`.
+> El servicio `telegram` se queda vivo (`tail -f /dev/null`) para poder entrar con `docker exec` (ver comando `tg_menu` más abajo). El `uploader` se levanta como daemon con `restart: unless-stopped`.
 
-### 🔑 Credenciales de un equipo nuevo (token propio, sin conflictos)
+### 🔑 Credenciales de un equipo nuevo (credenciales propias, sin conflictos)
 
-Si este proyecto se despliega en un **equipo/máquina nuevo**, genera credenciales propias. No reutilices el `.env`, las sesiones ni el `config.bin` de otro equipo: dos instancias con el mismo token de bot se pisan y una sesión copiada reutiliza el login de otra cuenta.
+Si este proyecto se despliega en un **equipo/máquina nuevo**, genera credenciales propias. No reutilices las sesiones ni el `config.bin` de otro equipo: una sesión copiada reutiliza el login de otra cuenta.
 
 | Credencial | Dónde se genera | Contenedor que la usa | Se guarda en |
 |---|---|---|---|
-| `BOT_TOKEN` | Telegram → **@BotFather** | `telegram_bot` | `.env` |
 | `API_ID` + `API_HASH` | https://my.telegram.org/apps | `telegram` / `uploader` (Telethon) | `config/config.bin` |
 | Sesión `.session` | Login con teléfono + código + 2FA | `uploader` / CLI | `sessions/*.session` |
 
-#### 1. Bot propio (`BOT_TOKEN`)
+#### 1. API ID/Hash del uploader (`config.bin`)
 
-1. En Telegram, abre **@BotFather** y ejecuta `/newbot`.
-2. Elige nombre y usuario terminado en `bot` (p. ej. `mi_equipo_devjobs_bot`).
-3. Guarda el token **solo** en este proyecto:
-
-   ```bash
-   cd downloader_telegram
-   printf '\nBOT_TOKEN=%s\n' '123456789:AA...' >> .env
-   ```
-
-   La variable que lee `docker-compose.yml` es **`BOT_TOKEN`**; `TELEGRAM_BOT_TOKEN` no se usa en el bot.
-4. Arranca el bot y añádelo al grupo como **administrador** (para crear temas):
-
-   ```bash
-   docker compose up -d telegram_bot
-   docker compose logs -f telegram_bot
-   ```
-
-> **Conflictos:** un `BOT_TOKEN` debe tener una sola instancia de `telegram-bot` haciendo polling. Si otro equipo arranca el mismo token, los mensajes solo llegan a uno. Si se filtra: @BotFather → `/mybots` → tu bot → **API Token** → **Revoke**, actualiza el `.env` y reinicia.
-
-#### 2. API ID/Hash del uploader (`config.bin`)
-
-El uploader **no usa `BOT_TOKEN`**: sube con una cuenta de Telegram vía Telethon. Para un equipo nuevo:
+El uploader sube con una cuenta de Telegram vía Telethon. Para un equipo nuevo:
 
 1. Entra en https://my.telegram.org/apps con la cuenta de Telegram de ese equipo y crea una app.
 2. Guarda `api_id` y `api_hash` cifrados con Fernet en `config/config.bin` (la clave va en `config/secret.key`). Desde `downloader_telegram/`:
@@ -202,88 +173,6 @@ sys.path.insert(0, 'app')
 from tg_toolbox.tg_toolbox import main
 main()
 "
-```
-
----
-
-## 🤖 Bot API interactivo (`app/bot/telegram_bot.py`)
-
-Bot de Telegram con **comandos**, **botones inline** y **descarga de vídeos**. Un solo bot que genera contenido IA y descarga vídeos de cualquier plataforma.
-
-### Características
-
-| Función | Detalle |
-|---|---|
-| 💡 Contenido IA | Tips de programación, conceptos con código, herramientas AI |
-| 📥 Descarga vídeos | Descarga de cualquier plataforma via yt-dlp (YouTube, Twitch, etc.) |
-| 🎬 Conversión automática | Convierte a MP4 H.264/AAC, genera thumbnail, envía como vídeo |
-| 📰 Noticias | Muestra las últimas noticias scrapeadas |
-| ⬆️ Botones inline | Navegación por botones en cada respuesta |
-
-### Comandos disponibles
-
-| Comando | Descripción | Botones |
-|---|---|---|
-| `/start` | Mensaje de bienvenida | — |
-| `/ayuda` | Pantalla de ayuda completa | — |
-| `/ping` | Comprobar conexión del bot | — |
-| `/tip` | Tip de programación (Gemini + DB) | 🔄 Otro tip, 💡 Concepto, 🛠 Tool |
-| `/concepto` | Concepto con código de ejemplo | 🔄 Otro, 💡 Tip, 🛠 Tool |
-| `/tool` | Herramienta AI (Gemini + DB) | 🔄 Otro, 💡 Tip, 📖 Concepto |
-| `/noticias` | Últimas noticias scrapeadas | 📰 Más noticias, 💡 Tip |
-| `/descarga URL` | Descargar vídeo de cualquier plataforma | — |
-| `/download URL` | Alias de /descarga | — |
-
-### Descarga de vídeos
-
-El bot descarga vídeos de cualquier plataforma soportada por yt-dlp + HLS fallback:
-
-```
-Usuario: /descarga https://www.youtube.com/watch?v=...
-Bot: 📥 Descargando...
-Bot: 🎬 [Vídeo enviado con thumbnail]
-```
-
-**Flujo:**
-1. Descarga el vídeo con yt-dlp (formato `bv+ba/b` para YouTube)
-2. Si yt-dlp falla → busca streams HLS en la página y los descarga
-3. Convierte a MP4 H.264/AAC (compatible con Telegram)
-4. Genera thumbnail
-5. Envía como vídeo con preview
-6. Elimina el archivo local
-
-**Timeout:** 30 minutos (para vídeos largos o conexiones lentas)
-
-**Plataformas soportadas:** YouTube, ok.ru, Twitch, TikTok, Dailymotion, Vimeo, +1000 sitios
-
-**Funciona en:**
-- Chat privado: envía cualquier URL
-- Grupos: menciona al bot con una URL (`@jorbencas_bot URL`)
-
-### Variables de entorno
-
-| Variable | Descripción | Default |
-|---|---|---|
-| `BOT_TOKEN` | Token del bot (de @BotFather) | **requerido** |
-| `GEMINI_API_KEY` | API key de Google Gemini | para tips/tools |
-| `BOT_ADMINS` | IDs de admins (separados por coma) | vacío |
-| `TEST_GH_DIR` | Ruta a test_githubActions | `/data/.test_githubActions` |
-| `DOWNLOAD_DIR` | Ruta de descargas | `/data/descargas` |
-
-### Arrancar el bot
-
-```bash
-cd downloader_telegram
-
-# Configurar variables
-export BOT_TOKEN="tu-token-de-BotFather"
-export GEMINI_API_KEY="tu-api-key"
-
-# Arrancar bot
-docker compose up -d telegram_bot
-
-# Ver logs
-docker compose logs -f telegram_bot
 ```
 
 ---
@@ -410,46 +299,6 @@ docker exec telegram-uploader-sendo python /app/gestion_canales.py --migrar=-100
 # Borrar un canal (pide confirmación)
 docker exec telegram-uploader-sendo python /app/gestion_canales.py --borrar-canal=-100111222333
 ```
-
----
-
-## 🤖 Bot API interactivo (`app/bot/telegram_bot.py`)
-
-Bot de Telegram con **comandos**, **botones inline** y **descarga de vídeos**. Un solo bot que genera contenido IA y descarga vídeos de cualquier plataforma.
-
-### Características
-
-| Función | Detalle |
-|---|---|
-| 💡 Contenido IA | Tips de programación, conceptos con código, herramientas AI |
-| 📥 Descarga vídeos | Descarga de cualquier plataforma via yt-dlp (YouTube, Twitch, etc.) |
-| 🎬 Conversión automática | Convierte a MP4 H.264/AAC, genera thumbnail, envía como vídeo |
-| 📰 Noticias | Muestra las últimas noticias scrapeadas |
-| ⬆️ Botones inline | Navegación por botones en cada respuesta |
-
-### Comandos disponibles
-
-| Comando | Descripción | Botones |
-|---|---|---|
-| `/start` | Mensaje de bienvenida | — |
-| `/ayuda` | Pantalla de ayuda completa | — |
-| `/ping` | Comprobar conexión del bot | — |
-| `/tip` | Tip de programación (Gemini + DB) | 🔄 Otro tip, 💡 Concepto, 🛠 Tool |
-| `/concepto` | Concepto con código de ejemplo | 🔄 Otro, 💡 Tip, 🛠 Tool |
-| `/tool` | Herramienta AI (Gemini + DB) | 🔄 Otro, 💡 Tip, 📖 Concepto |
-| `/noticias` | Últimas noticias scrapeadas | 📰 Más noticias, 💡 Tip |
-| `/descarga URL` | Descargar vídeo de cualquier plataforma | — |
-| `/download URL` | Alias de /descarga | — |
-
-### Variables de entorno
-
-| Variable | Descripción | Default |
-|---|---|---|
-| `BOT_TOKEN` | Token del bot (de @BotFather) | **requerido** |
-| `GEMINI_API_KEY` | API key de Google Gemini | para tips/tools |
-| `BOT_ADMINS` | IDs de admins (separados por coma) | vacío |
-| `TEST_GH_DIR` | Ruta a test_githubActions | `/data/.test_githubActions` |
-| `DOWNLOAD_DIR` | Ruta de descargas | `/data/descargas` |
 
 ---
 
@@ -597,20 +446,10 @@ docker compose run --rm uploader python /app/app/subir_videos.py --list-chats
 ```
 downloader_telegram/
 ├── app/                                      # código Python
-│   ├── bot/                                  # Bot API interactivo
-│   │   ├── telegram_bot.py                   # Bot API (comandos + botones + @mención)
-│   │   ├── bot_commands.py                   # Handlers de comandos (/status, /tip, etc.)
-│   │   ├── bot_callbacks.py                  # Handlers de botones inline
-│   │   └── bot_inline_keyboards.py           # Teclados inline reutilizables
 │   ├── tg_toolbox/                           # CLI consolidada (nuevo directorio)
 │   │   ├── __init__.py
 │   │   ├── cli_base.py                       # utilidades autónomas (credenciales, ruteo, subida)
 │   │   └── tg_toolbox.py                     # CLI principal (menú interactivo)
-│   ├── bot/                                  # Bot API interactivo
-│   │   ├── telegram_bot.py
-│   │   ├── bot_commands.py
-│   │   ├── bot_callbacks.py
-│   │   ├── bot_inline_keyboards.py
 │   ├── subir_videos.py                       # uploader automático a grupos (pipeline)
 │   ├── pipeline_bridge.py                    # IPC: status.json + control.json + logs.json
 │   ├── migrar_temas.py                       # migración de canales a temas de foros
@@ -633,9 +472,7 @@ downloader_telegram/
 │   └── uploader.session                      # sesión del daemon uploader
 ├── Descargas_Telegram/                       # (gitignored) carpeta de descargas del cli
 ├── Dockerfile                                # imagen Python + dependencias + ffmpeg
-├── Dockerfile.bot                            # imagen del bot API
-├── docker-compose.yml                        # servicios telegram (cli) + uploader + bot
-├── requirements_bot.txt                      # dependencias del bot API
+├── docker-compose.yml                        # servicios telegram (cli) + uploader
 ├── .env.example                              # plantilla de credenciales
 ├── LICENSE                                   # MIT
 └── README.md

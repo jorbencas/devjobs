@@ -95,10 +95,6 @@ Si un proyecto corre en 2 MODOS, cada modo tiene sus propios alias:
    *_manual_*                    → instancia para PROBAR a mano (normalmente --rm)
    *_down                        → parar TODO el proyecto (ambas instancias)
 
-Si un proyecto tiene BOT API, tiene sus propios alias:
-   tg_bot / tg_bot_logs / tg_bot_stop / tg_bot_restart / tg_bot_rebuild
-   tg_bot_sys_start / tg_bot_sys_stop / tg_bot_sys_status
-
 Las herramientas MANUALES son CLIs interactivas (menú con teclado): se lanzan
 con `docker compose run --rm` (servicios con `stdin_open` + `tty`), así que
 EJECÚTALAS DESDE UNA TERMINAL REAL (no desde una sesión sin TTY ni scripts), y
@@ -598,13 +594,6 @@ FFMPEG-YT-DLP (Monitor):
   watcher_daemon   Preview watcher como daemon (host/WSL)
   watcher_stop     Parar preview watcher
   watcher_status   Estado del preview watcher
-
-TELEGRAM BOT:
-  tg_bot           Arrancar bot
-  tg_bot_logs      Ver logs del bot
-  tg_bot_stop      Parar bot
-  tg_bot_restart   Reiniciar bot
-  tg_bot_rebuild   Reconstruir y arrancar bot
 
 TELEGRAM CLI / Uploader:
   tg_menu          Toolbox interactivo de Telegram

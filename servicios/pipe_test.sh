@@ -3,16 +3,14 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DL="$ROOT/downloader_telegram"
-ENV_FILE="$DL/.env"
 
 usage() {
     cat <<'EOF'
 Uso: bash servicios/pipe_test.sh [--sin-subida] [--borrar]
 
 Comprueba:
-  1) BOT_TOKEN del bot contra la API de Telegram (getMe)
-  2) config.bin/secret.key, grupos.json y uploader.session (--verificar)
-  3) subida real de un .txt mínimo (1 byte; Telegram rechaza 0 bytes)
+  1) config.bin/secret.key, grupos.json y uploader.session (--verificar)
+  2) subida real de un .txt mínimo (1 byte; Telegram rechaza 0 bytes)
      a Mensajes guardados. Por defecto se conserva para comprobarlo.
 
 Opciones:
@@ -37,32 +35,6 @@ done
 
 command -v docker >/dev/null 2>&1 || { echo "[x] Docker no está instalado."; exit 1; }
 docker compose version >/dev/null 2>&1 || { echo "[x] Falta 'docker compose'."; exit 1; }
-[ -f "$ENV_FILE" ] || { echo "[x] No existe $ENV_FILE"; exit 1; }
-
-TOKEN="$(grep -E '^BOT_TOKEN=' "$ENV_FILE" | tail -n1 | cut -d= -f2- || true)"
-BOT_OK=0
-if [ -z "$TOKEN" ]; then
-    echo "[x] BOT_TOKEN no definido en $ENV_FILE"
-else
-    TMP="$(mktemp)"
-    CODE="$(curl -sS --max-time 15 -o "$TMP" -w '%{http_code}' \
-        "https://api.telegram.org/bot${TOKEN}/getMe" || true)"
-    if [ "$CODE" = "200" ] && grep -q '"ok":true' "$TMP"; then
-        DESC="$(python3 - "$TMP" <<'PY' 2>/dev/null || echo "OK"
-import json, sys
-r = json.load(open(sys.argv[1]))["result"]
-print("@" + r["username"] + " (" + r["first_name"] + ")")
-PY
-)"
-        echo "[ok] BOT_TOKEN válido: $DESC"
-        BOT_OK=1
-    else
-        echo "[x] BOT_TOKEN NO válido (HTTP ${CODE:-?})"
-        BOT_OK=0
-    fi
-    rm -f "$TMP"
-fi
-
 cd "$DL"
 SESSION_OK=0
 if docker compose run --rm uploader python -u /app/app/subir_videos.py --verificar; then
@@ -133,7 +105,6 @@ PY
 fi
 
 OK=1
-[ "$BOT_OK" -eq 1 ] || OK=0
 [ "$SESSION_OK" -eq 1 ] || OK=0
 if [ "$UPLOAD" -eq 1 ] && [ "$UPLOAD_OK" -ne 1 ]; then
     OK=0
@@ -141,9 +112,9 @@ fi
 
 if [ "$OK" -eq 1 ]; then
     if [ "$UPLOAD" -eq 1 ]; then
-        echo "[ok] TEST COMPLETO: bot, sesión y subida funcionan."
+        echo "[ok] TEST COMPLETO: sesión y subida funcionan."
     else
-        echo "[ok] TEST COMPLETO: bot y sesión funcionan (subida omitida)."
+        echo "[ok] TEST COMPLETO: sesión válida (subida omitida)."
     fi
     exit 0
 fi

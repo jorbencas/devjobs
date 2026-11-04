@@ -31,7 +31,6 @@ Suite auto-hospedada de **automatización con Docker**: grabación de directos, 
 |----------|-------------|------------|------|
 | 🎬 **Twitch → Telegram** | Grabar → comprimir 720p → subir a Telegram | Automático 24/7 | [📖](https://blog-jorbencas.vercel.app/proyectos/devjobs-automation-suite) |
 | 📺 **YouTube → Telegram** | Descargar canales → convertir → subir con topics | Cron 01:00→18:00 | [📖](https://blog-jorbencas.vercel.app/proyectos/devjobs-automation-suite) |
-| 🤖 **Bot Telegram** | Descargas por URL + contenido IA (tips, tools) | En tiempo real | [📖](https://blog-jorbencas.vercel.app/proyectos/telegram-ultimate-toolbox) |
 | 📄 **PDF Manager** | Desbloquear, unir, dividir, comprimir PDFs | Bajo demanda | [📖](https://blog-jorbencas.vercel.app/proyectos/pdf-ninja-master) |
 
 ---
@@ -42,7 +41,7 @@ Suite auto-hospedada de **automatización con Docker**: grabación de directos, 
 |---|-------------|-------------|------|--------|
 | 1 | `TwitchRecorder/` | Grabador automático de directos (Twitch/YouTube/Kick) | [📖](https://blog-jorbencas.vercel.app/proyectos/devjobs-automation-suite) | [README](TwitchRecorder/README.md) |
 | 2 | `ffmpeg-yt-dlp/` | Conversor y optimizador de vídeo (37 modos) | [📖](https://blog-jorbencas.vercel.app/proyectos/ffmpeg-yt-dlp) | [README](ffmpeg-yt-dlp/README.md) |
-| 3 | `downloader_telegram/` | Descargador masivo + bot API interactivo + CLI consolidada | [📖](https://blog-jorbencas.vercel.app/proyectos/telegram-ultimate-toolbox) | [README](downloader_telegram/README.md) |
+| 3 | `downloader_telegram/` | Descargador masivo + CLI consolidada + uploader | [📖](https://blog-jorbencas.vercel.app/proyectos/telegram-ultimate-toolbox) | [README](downloader_telegram/README.md) |
 | 4 | `yt-to-telegram/` | Pipeline YouTube → Telegram (160 canales) | [📖](https://blog-jorbencas.vercel.app/proyectos/devjobs-automation-suite) | [README](yt-to-telegram/README.md) |
 | 5 | `pdfmanager/` | Gestor de PDFs: desbloquear, unir, dividir | [📖](https://blog-jorbencas.vercel.app/proyectos/pdf-ninja-master) | [README](pdfmanager/README.md) |
 | 5 | `hdfull-downloader/` | Descargador de películas HDFull con noVNC | — | [README](hdfull-downloader/README.md) |
@@ -205,24 +204,6 @@ yt_ps        # Ver estado
 
 ---
 
-## 🤖 Bot Telegram (@jorbencas_bot)
-
-Bot interactivo con **comandos**, **botones inline** y **contenido IA (Gemini)**. Descarga vídeos de cualquier plataforma via yt-dlp.
-
-### Comandos
-
-| Comando | Qué hace | Botones |
-|---|---|---|
-| `/tip` | Tip de programación (Gemini + DB) | 🔄 Otro tip, 💡 Concepto, 🛠 Tool |
-| `/concepto` | Concepto con código de ejemplo | 🔄 Otro, 💡 Tip, 🛠 Tool |
-| `/tool` | Herramienta IA (Gemini + DB) | 🔄 Otro, 💡 Tip, 📖 Concepto |
-| `/noticias` | Últimas noticias scrapeadas | 📰 Más noticias, 💡 Tip |
-| `/descarga URL` | Descarga vídeo de cualquier plataforma | — |
-
-**IA:** Solo **Gemini** (Gemini 2.5-flash por defecto). Sin OPENAI/ANTHROPIC keys.
-
----
-
 ## 💡 Project Generator — movido a `test_githubActions`
 
 El **generador de ideas de proyectos con IA (Gemini)** ya no vive en este repositorio.
@@ -271,9 +252,6 @@ pipe_up
 # Pipeline YouTube → Telegram
 yt_up
 
-# Bot Telegram
-tg_bot
-
 # CLI Toolbox
 tg_menu
 ```
@@ -284,32 +262,15 @@ tg_menu
 
 ## 🔑 Credenciales de Telegram (equipo nuevo, sin conflictos)
 
-Aplica al pipeline **sendo** (TwitchRecorder → ffmpeg → `telegram-uploader-sendo`) y a los demás contenedores de Telegram. Cada equipo o máquina debe usar **sus propias credenciales** y **su propio bot**. No compartas tokens, sesiones ni `config.bin` entre equipos: dos procesos usando el mismo token de bot se pisan (Telegram solo entrega las actualizaciones a uno) y una sesión copiada reutiliza el login de otra cuenta.
+Aplica al pipeline **sendo** (TwitchRecorder → ffmpeg → `telegram-uploader-sendo`) y a los demás contenedores de Telegram. Cada equipo o máquina debe usar **sus propias credenciales**. No compartas sesiones ni `config.bin` entre equipos: una sesión copiada reutiliza el login de otra cuenta.
 
 | Credencial | Dónde se genera | La usa | Dónde se guarda |
 |---|---|---|---|
-| `BOT_TOKEN` | Telegram → **@BotFather** → `/newbot` | `telegram-bot` (y `yt-to-telegram`) | `.env` de cada proyecto |
+| `BOT_TOKEN` | Telegram → **@BotFather** → `/newbot` | `yt-to-telegram` | `.env` de `yt-to-telegram` |
 | `API_ID` + `API_HASH` | https://my.telegram.org/apps | `telegram` y `telegram-uploader-sendo` (Telethon) | `downloader_telegram/config/config.bin` |
 | Sesión `.session` | Login interactivo (teléfono + código + 2FA) | uploader / CLI | `downloader_telegram/sessions/` |
 
-### 1. Bot propio (`BOT_TOKEN`)
-
-1. Habla con **@BotFather** en Telegram y ejecuta `/newbot`.
-2. Elige un nombre y un usuario terminado en `bot` (p. ej. `mi_equipo_devjobs_bot`).
-3. Copia el token y guárdalo **solo** en el `.env` del proyecto:
-
-   ```bash
-   cd downloader_telegram
-   printf '\nBOT_TOKEN=%s\n' '123456789:AA...' >> .env
-   ```
-
-   Usa la variable **`BOT_TOKEN`** (es la que lee `docker-compose.yml`; `TELEGRAM_BOT_TOKEN` no se usa en el bot).
-4. Arranca el bot: `docker compose up -d telegram_bot`.
-5. Añádelo al grupo/foro como **administrador** (necesita permiso para crear temas).
-
-> Si el token se filtra: @BotFather → `/mybots` → tu bot → **API Token** → **Revoke**, actualiza el `.env` y reinicia el contenedor.
-
-### 2. API ID/Hash y sesión (uploader)
+### 1. API ID/Hash y sesión (uploader)
 
 El contenedor del pipeline (`telegram-uploader-sendo`) **no usa `BOT_TOKEN`**: sube como una cuenta de Telegram con Telethon.
 
@@ -349,10 +310,9 @@ El contenedor del pipeline (`telegram-uploader-sendo`) **no usa `BOT_TOKEN`**: s
 
 - [ ] Cada equipo tiene su propio clon del repo y su propio `.env`.
 - [ ] `config/config.bin`, `config/secret.key`, `sessions/` y `config/grupos.json` son propios y **nunca** se commitean.
-- [ ] Un `BOT_TOKEN` = un bot = **una sola instancia** de `telegram-bot` corriendo.
 - [ ] No ejecutes dos copias del compose en el mismo host: los `container_name` son fijos y chocarían.
 
-Guía ampliada: [`downloader_telegram/README.md`](downloader_telegram/README.md#-credenciales-de-un-equipo-nuevo-token-propio-sin-conflictos).
+Guía ampliada: [`downloader_telegram/README.md`](downloader_telegram/README.md#-credenciales-de-un-equipo-nuevo-credenciales-propias-sin-conflictos).
 
 ---
 
@@ -367,7 +327,6 @@ Cada herramienta tiene su propio `docker-compose.yml`. Estos son **todos** los s
 | `yt_ffmpeg_downloader` | `downloader` | ffmpeg-yt-dlp | `docker compose -f ffmpeg-yt-dlp/docker-compose.yml run --rm downloader` |
 | `telegram-downloader` | `telegram` | downloader_telegram (CLI) | `docker compose -f downloader_telegram/docker-compose.yml up -d telegram` |
 | `telegram-uploader-sendo` | `uploader` | downloader_telegram (daemon) | `docker compose -f downloader_telegram/docker-compose.yml up -d uploader` |
-| `telegram-bot` | `telegram_bot` | downloader_telegram (bot) | `docker compose -f downloader_telegram/docker-compose.yml up -d telegram_bot` |
 | `yt-to-telegram` | `yt-pipeline` | yt-to-telegram (daemon) | `docker compose -f yt-to-telegram/docker-compose.yml up -d yt-pipeline` |
 | `yt-download` | `yt-download` | yt-to-telegram (test) | `docker compose -f yt-to-telegram/docker-compose.yml run --rm yt-download` |
 | `yt-convert` | `yt-convert` | yt-to-telegram (test) | `docker compose -f yt-to-telegram/docker-compose.yml run --rm yt-convert` |
@@ -383,7 +342,7 @@ Cada herramienta tiene su propio `docker-compose.yml`. Estos son **todos** los s
 Arrancar **todos** los servicios de una herramienta (por defecto sin argumento arranca todos los de ese compose):
 
 ```bash
-docker compose -f downloader_telegram/docker-compose.yml up -d   # telegram + uploader + telegram_bot
+docker compose -f downloader_telegram/docker-compose.yml up -d   # telegram + uploader
 docker compose -f yt-to-telegram/docker-compose.yml up -d         # yt-pipeline + yt-download + yt-convert + yt-upload
 docker compose -f ffmpeg-yt-dlp/docker-compose.yml up -d          # downloader + monitor
 ```
@@ -398,7 +357,7 @@ docker compose -f <herramienta>/docker-compose.yml ps              # estado
 docker compose -f <herramienta>/docker-compose.yml down            # parar y eliminar
 ```
 
-> Algunas herramientas necesitan variables en su `.env` antes de arrancar (p. ej. `downloader_telegram`, `yt-to-telegram` → `BOT_TOKEN`; `hdfull-downloader` → `HDFULL_USER`/`HDFULL_PASS`; `aula-downloader` → `AULA_USER`/`AULA_PASS`).
+> Algunas herramientas necesitan variables en su `.env` antes de arrancar (p. ej. `yt-to-telegram` → `BOT_TOKEN`; `hdfull-downloader` → `HDFULL_USER`/`HDFULL_PASS`; `aula-downloader` → `AULA_USER`/`AULA_PASS`).
 
 ---
 
@@ -416,8 +375,6 @@ docker compose -f <herramienta>/docker-compose.yml down            # parar y eli
 | `yt_up` | Arrancar pipeline YouTube |
 | `yt_down` | Parar pipeline YouTube |
 | `yt_logs` | Logs del pipeline YouTube |
-| `tg_bot` | Arrancar bot Telegram |
-| `tg_bot_logs` | Logs del bot |
 | `docker_help` | Ver todos los comandos |
 | `tg_menu` | CLI toolbox interactiva |
 

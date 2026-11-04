@@ -46,13 +46,6 @@ FFMPEG-YT-DLP (Monitor):
   watcher_stop     Parar preview watcher
   watcher_status   Estado del preview watcher
 
-TELEGRAM BOT:
-  tg_bot           Arrancar bot
-  tg_bot_logs      Ver logs del bot
-  tg_bot_stop      Parar bot
-  tg_bot_restart   Reiniciar bot
-  tg_bot_rebuild   Reconstruir y arrancar bot
-
 TELEGRAM CLI / Uploader:
   tg_menu          Toolbox interactivo de Telegram
   tg_sessions      Gestionar sesiones (igual que tg_menu)

@@ -4,8 +4,6 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DL="$ROOT/downloader_telegram"
 RESET=0
-ASK_BOT=1
-BOT_TOKEN_ARG=""
 
 usage() {
     cat <<'EOF'
@@ -14,17 +12,13 @@ Uso: bash servicios/pipe_credenciales.sh [opciones]
 Genera en ESTA máquina:
   - downloader_telegram/config/config.bin + secret.key (API_ID / API_HASH)
   - downloader_telegram/sessions/uploader.session (login con teléfono + código)
-  - BOT_TOKEN en downloader_telegram/.env (opcional)
 
 Opciones:
   --reset             Borra uploader.session antes de volver a loguear
-  --bot-token TOKEN   Guarda ese BOT_TOKEN sin preguntar
-  --no-bot            No toca el BOT_TOKEN
   -h, --help          Muestra esta ayuda
 
-IMPORTANTE: el token del bot NO se genera aquí. Se crea en Telegram con
-@BotFather (/newbot) y se pega en este script. El teléfono + código sirven
-para crear la sesión de la cuenta que sube los vídeos (uploader).
+El teléfono + código sirven para crear la sesión de la cuenta que sube los
+vídeos (uploader).
 EOF
 }
 
@@ -32,14 +26,6 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --reset)
             RESET=1
-            ;;
-        --bot-token)
-            shift
-            [ $# -gt 0 ] || { echo "[x] Falta el valor de --bot-token"; exit 1; }
-            BOT_TOKEN_ARG="$1"
-            ;;
-        --no-bot)
-            ASK_BOT=0
             ;;
         -h|--help)
             usage
@@ -105,27 +91,6 @@ else
     echo "[i] config.bin y secret.key ya existen: se reutilizan."
 fi
 
-if [ "$ASK_BOT" -eq 1 ]; then
-    TOKEN="$BOT_TOKEN_ARG"
-    if [ -z "$TOKEN" ] && grep -q '^BOT_TOKEN=..*' .env 2>/dev/null; then
-        echo "[i] .env ya tiene BOT_TOKEN: se conserva."
-    elif [ -z "$TOKEN" ]; then
-        echo
-        echo "[i] Token del bot: créalo en Telegram con @BotFather -> /newbot"
-        read -rsp "Pega BOT_TOKEN (vacío = omitir): " TOKEN
-        echo
-    fi
-    if [ -n "$TOKEN" ]; then
-        touch .env
-        if grep -q '^BOT_TOKEN=' .env; then
-            sed -i "s|^BOT_TOKEN=.*|BOT_TOKEN=$TOKEN|" .env
-        else
-            printf '\nBOT_TOKEN=%s\n' "$TOKEN" >> .env
-        fi
-        echo "[ok] BOT_TOKEN guardado en downloader_telegram/.env"
-    fi
-fi
-
 if [ "$RESET" -eq 1 ]; then
     rm -f sessions/uploader.session
     echo "[i] Sesión anterior borrada: sessions/uploader.session"
@@ -147,6 +112,5 @@ echo "[ok] Listo en esta máquina:"
 echo "     - downloader_telegram/config/config.bin"
 echo "     - downloader_telegram/config/secret.key"
 echo "     - downloader_telegram/sessions/uploader.session"
-echo "     - downloader_telegram/.env (si configuraste BOT_TOKEN)"
 echo
 echo "[i] Siguiente paso: arranca el pipeline con  pipe_up"
