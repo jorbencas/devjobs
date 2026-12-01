@@ -483,6 +483,7 @@ class Recorder:
                 self._start_ytdlp(output_path, popen_kwargs)
 
             self.is_recording = True
+            self.finished = False
             self._current_file = output_path
             self._stop_event.clear()
             self._last_start_time = time.time()

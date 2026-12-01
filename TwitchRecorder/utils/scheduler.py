@@ -296,9 +296,21 @@ def run_scheduler(dry_run: bool = False):
         all_offline = True
 
         for channel, recorder in recorders.items():
-            if recorder.is_recording or recorder.finished:
+            if recorder.is_recording:
                 all_offline = False
                 continue
+
+            if recorder.finished:
+                # La grabación terminó: comprobar si el canal sigue en directo.
+                # - Sigue en directo (mismo directo aún abierto / corte de
+                #   max_duration): no reanudamos, para no grabar dos veces.
+                # - Ya está offline: se limpia la bandera para volver a vigilar
+                #   y detectar un PRÓXIMO directo el mismo día.
+                if recorder.is_live():
+                    all_offline = False
+                    continue
+                log.info(f"[{channel}] Offline tras grabación, volviendo a vigilar...")
+                recorder.finished = False
 
             prog = progs.get(channel)
             if not prog:
