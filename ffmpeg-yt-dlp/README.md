@@ -2,21 +2,21 @@
 
 <p align="center">
   <strong>Conversor, descargador y editor de vídeo con <u>ffmpeg + yt-dlp</u>:
-  33 modos de midu.sh, presets por red social, aceleración por hardware y
+  35 modos de midu.sh, presets por red social, aceleración por hardware y
   monitor automático de carpetas.</strong>
 </p>
 
 <p align="center">
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
   <a href="https://github.com/jorbencas/devjobs"><img src="https://img.shields.io/badge/Self--hosted-Docker-blue.svg" alt="Self-hosted: Docker"></a>
-  <a href="https://github.com/jorbencas/devjobs"><img src="https://img.shields.io/badge/33%20modos%20de%20conversi%C3%B3n-blue.svg" alt="33 modos de conversión"></a>
+  <a href="https://github.com/jorbencas/devjobs"><img src="https://img.shields.io/badge/35%20modos%20de%20conversi%C3%B3n-blue.svg" alt="35 modos de conversión"></a>
 </p>
 
 ## Características
 
 | Función | Detalle |
 |---|---|
-| 🎬 33 modos | Conversión, descarga, cortes, unión, pipelines encadenados y más desde `midu.sh` |
+| 🎬 35 modos | Conversión, descarga, cortes, unión, pipelines encadenados y más desde `midu.sh` |
 | 🌐 Presets por red | Perfiles de salida listos (social media) y presets de calidad |
 | ⚡ HW acceleration | Aceleración por hardware (NVIDIA/QSV/VAAPI) |
 | 📺 Compose & HLS | Selección de pistas de audio y re-empaguetado HLS |
@@ -30,7 +30,7 @@
 - [Requisitos](#requisitos)
 - [Despliegue](#despliegue)
 - [Uso](#uso)
-- [Los 33 modos de midu.sh](#los-33-modos-de-midush)
+- [Los 35 modos de midu.sh](#los-35-modos-de-midush)
 - [Presets y códecs](#presets-de-red-social)
 - [Flags generales](#flags-generales)
 - [Pipeline encadenado](#pipeline-encadenado)
@@ -98,7 +98,7 @@ docker compose build
 docker compose up
 ```
 
-Al ejecutar, `midu.sh` arranca un menú interactivo con 33 modos, la opción **`34) Ayuda`** (muestra la ayuda completa y vuelve al menú) y **`0`** para salir. En el selector también se aceptan `h`, `help` o `?` para ver la ayuda.
+Al ejecutar, `midu.sh` arranca un menú interactivo con 35 modos, la opción **`34) Ayuda`** (muestra la ayuda completa y vuelve al menú) y **`0`** para salir. En el selector también se aceptan `h`, `help` o `?` para ver la ayuda.
 
 ### Soporte de cookies para vídeos privados (Vimeo, etc.)
 
@@ -145,6 +145,8 @@ Ambas imágenes Docker (`monitor` y `downloader`) incluyen **gallery-dl** como f
 ./midu.sh --gif                                  # Crear GIF
 ./midu.sh --thumbnail --thumbnail-time 00:01:30  # Captura de pantalla
 ./midu.sh --info                                 # Info del vídeo
+./midu.sh --convert-audio                        # Audio (wav/flac/m4a/ogg) → mp3
+./midu.sh --convert-audio -i ./audios -o ./mp3   # Convertir carpeta de audios a mp3
 ```
 
 ### Preview Watcher (WSL)
@@ -333,7 +335,7 @@ arranque están en el `README.md` de la raíz de `devjobs` (sección *PIPELINE*)
 
 > Documentación completa del pipeline en el `README.md` de la raíz de `devjobs` y en `docker_help.txt` (sección *PIPELINE* y *PIPELINE VÍA SYSTEMD*).
 
-## Los 33 modos de midu.sh
+## Los 35 modos de midu.sh
 
 | # | Modo | Descripción | Ejemplo |
 |---|------|-------------|---------|
@@ -370,6 +372,8 @@ arranque están en el `README.md` de la raíz de `devjobs` (sección *PIPELINE*)
 | 31 | `chain` | Pipeline encadenado: varios pasos en un solo comando | `--chain "cut=00:01:00:00:05:00" "convert=720"` |
 | 32 | `compose` | Seleccionar vídeo + varias pistas de audio + subtítulos + codec por pista | `--compose` |
 | 33 | `hls` | Preparar vídeo para streaming HLS (m3u8) con múltiples calidades | `--hls` |
+| 35 | `syncav` | Corregir desfase audio/vídeo | `--sync-av 1.5s` |
+| 36 | `convert-audio` | Convertir archivos de audio (wav/flac/m4a/ogg...) a mp3 | `--convert-audio` |
 
 ### Opciones eliminadas (v2026)
 
@@ -380,7 +384,7 @@ arranque están en el `README.md` de la raíz de `devjobs` (sección *PIPELINE*)
 
 ### Ayuda en el menú interactivo
 
-Además de los 33 modos, el menú incluye la opción **`34) Ayuda`** (o escribir `h`/`help`/`?` en el selector), que muestra la ayuda completa con todos los flags y ejemplos y luego **vuelve al menú**. La opción **`0`** (o `q`/`salir`) sale limpiamente.
+Además de los 35 modos, el menú incluye la opción **`34) Ayuda`** (o escribir `h`/`help`/`?` en el selector), que muestra la ayuda completa con todos los flags y ejemplos y luego **vuelve al menú**. La opción **`0`** (o `q`/`salir`) sale limpiamente.
 
 El flag **`--ayuda`** (alias de `-h`/`--help`) muestra la misma ayuda desde la CLI.
 
@@ -473,6 +477,7 @@ La GPU se detecta automáticamente y se aplica en **todos** los modos de edició
 |------|-------------|
 | `-n, --non-interactive` | Sin prompts, usa valores por defecto |
 | `-v, --verbose` | Muestra progreso línea por línea |
+| `--convert-audio` | Convertir archivos de audio locales a mp3 (o `-of` otro formato) |
 | `--two-pass` | Two-pass encoding (mejor calidad con --max-gb) |
 | `--hw-accel` | Usar aceleración por hardware |
 | `--dry-run` | Preview sin ejecutar (muestra comandos) |
@@ -585,7 +590,7 @@ ffmpeg-yt-dlp/
 │   ├── backup_youtube.sh  # backup automático de canales de YouTube
 │   └── monitor_folder.sh  # monitoreo y compresión automática
 ├── test_video/
-│   ├── midu.sh            # script principal (~6000 líneas, 33 modos)
+│   ├── midu.sh            # script principal (~6000 líneas, 35 modos)
 │   ├── optimizados/       # vídeos convertidos (por defecto)
 │   └── test/              # vídeos de entrada (por defecto)
 ├── LICENSE                # MIT
@@ -618,6 +623,6 @@ ffmpeg-yt-dlp/
 
 ## Blog
 
-- [FFmpeg + yt-dlp Pipeline: Conversor y Editor de Vídeo con 33 Modos](https://blog-jorbencas.vercel.app/proyectos/ffmpeg-yt-dlp/)
+- [FFmpeg + yt-dlp Pipeline: Conversor y Editor de Vídeo con 35 Modos](https://blog-jorbencas.vercel.app/proyectos/ffmpeg-yt-dlp/)
 - [Guía de comandos de yt-dlp y ffmpeg](https://blog-jorbencas.vercel.app/posts/guia_ffmpeg_y_ÿt_dlp/)
 - [Docker: ffmpeg y yt-dlp en Windows (WSL) y Ubuntu](https://blog-jorbencas.vercel.app/posts/docker-to-yt-ffmpeg_in-wls/)

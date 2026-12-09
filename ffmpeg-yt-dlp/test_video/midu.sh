@@ -54,6 +54,7 @@ midu.sh v${VERSION} — Conversor, descargador y editor de vídeo
   --cut --extract Extrae clips y los une en un solo vídeo
   --clips         Lista de clips (ej: -clips 00:01:00-00:02:30,00:05:00-00:07:15)
   --convert       Convierte/comprime el vídeo (ajusta tamaño y calidad)
+  --convert-audio Convierte archivos de audio (wav/flac/m4a/ogg...) a mp3
   --gif           Crea un GIF animado a partir del vídeo
   --thumbnail     Saca una captura de pantalla (imagen PNG) del vídeo
   --info          Muestra datos del vídeo: duración, codecs, resolución
@@ -156,6 +157,7 @@ AUDIO:
   -ao, --audio-out URL   Extraer solo audio (mp3 por defecto)
   -of, --out-format FMT  Formato audio: mp3|m4a|flac|wav|opus (default: mp3)
   -ma, --merge-audio FILE  Mezclar audio con vídeo (-ma audio.mp3)
+  --convert-audio        Convertir archivos de audio locales a mp3 (o -of otro formato)
 
 CONCATENAR:
   --concat FILE...       Unir varios archivos en uno solo
@@ -280,6 +282,7 @@ RESOLUTION="original"
 MAX_SIZE=""
 MAX_THREADS=4
 EXTENSIONS="avi,webm,mkv,mp4,flv"
+AUDIO_EXTENSIONS="wav,flac,m4a,ogg,oga,opus,aac,wma,aiff,aif,ape,mka"
 INTERACTIVE=true
 VERBOSE=false
 SOCIAL=""
@@ -290,7 +293,7 @@ CUT_CLIPS=()                       # Lista de clips para remove/extract (formato
 declare -A FILE_CUT                # Config de corte por vídeo (clave=archivo, valor=MODE|start|end|clips;)
 
 # ── Nuevas funcionalidades ───────────────────────────────────────────
-MODE=""                         # download|audio-only|merge-audio|concat|watch|cut|convert|gif|thumbnail|info|rotate|crop|fade|normalize|watermark|deinterlace|fps
+MODE=""                         # download|audio-only|convert-audio|merge-audio|concat|watch|cut|convert|gif|thumbnail|info|rotate|crop|fade|normalize|watermark|deinterlace|fps
 URL=""                          # URL para descargar
 DOWNLOAD_START=""               # Inicio descarga parcial
 DOWNLOAD_END=""                 # Fin descarga parcial
@@ -464,6 +467,7 @@ while [[ $# -gt 0 ]]; do
                             esac
                             ;;
         --convert)         MODE="convert"; shift ;;
+        --convert-audio)   MODE="convert-audio"; shift ;;
         --gif)             MODE="gif"; shift ;;
         --thumbnail)       MODE="thumbnail"; shift ;;
         --info)            MODE="info"; shift ;;
@@ -3186,6 +3190,10 @@ run_watch_mode() {
 # ── Buscar archivos (función reutilizable) ────────────────────────────
 
 buscar_archivos() {
+    # Args opcionales: $1 = lista de extensiones, $2 = extensión de salida (para el skip)
+    local ext_list="${1:-$EXTENSIONS}"
+    local out_ext="${2:-${CONTAINER:-mp4}}"
+
     # Si ya hay archivos seleccionados en el menú, usar esos
     if [[ ${#SELECTED_FILES[@]} -gt 0 ]]; then
         archivos=("${SELECTED_FILES[@]}")
@@ -3203,7 +3211,7 @@ buscar_archivos() {
     fi
 
     local ext_array
-    IFS=',' read -ra ext_array <<< "$EXTENSIONS"
+    IFS=',' read -ra ext_array <<< "$ext_list"
 
     archivos=()
     saltados=0
@@ -3212,7 +3220,7 @@ buscar_archivos() {
         while IFS= read -r -d '' file; do
             filename=$(basename "$file")
             filename="${filename%.*}"
-            output_file="$OUTPUT_DIR/$filename.${CONTAINER:-mp4}"
+            output_file="$OUTPUT_DIR/$filename.$out_ext"
 
             if [[ -f "$output_file" ]]; then
                 out_size=$(stat -c%s "$output_file" 2>/dev/null || stat -f%z "$output_file" 2>/dev/null || echo 0)
@@ -3286,8 +3294,10 @@ select_video_file() {
 
 select_video_files() {
     local dir="$1"
+    local ext_list="${2:-$EXTENSIONS}"
+    local noun="${3:-vídeos}"
 
-    IFS=',' read -ra exts <<< "$EXTENSIONS"
+    IFS=',' read -ra exts <<< "$ext_list"
     local all_files=()
     for ext in "${exts[@]}"; do
         ext=$(echo "$ext" | xargs)
@@ -3297,11 +3307,11 @@ select_video_files() {
     done
 
     if [[ ${#all_files[@]} -eq 0 ]]; then
-        echo -e "  ${YELLOW}No hay vídeos en $dir${NC}"
+        echo -e "  ${YELLOW}No hay $noun en $dir${NC}"
         return 1
     fi
 
-    echo -e "${BOLD}  ► Vídeos disponibles:${NC}"
+    echo -e "${BOLD}  ► ${noun^} disponibles:${NC}"
     echo ""
     local i=1
     for f in "${all_files[@]}"; do
@@ -3440,8 +3450,9 @@ if [[ "$INTERACTIVE" == true && -t 0 ]]; then
     echo -e "    ${GREEN}33)${NC} HLS                   ${DIM}— Preparar vídeo para streaming (m3u8)${NC}"
     echo -e "    ${GREEN}34)${NC} Ayuda                 ${DIM}— Ver todos los flags, modos y ejemplos${NC}"
     echo -e "    ${GREEN}35)${NC} Sincronizar audio     ${DIM}— Corregir desfase audio/vídeo${NC}"
+    echo -e "    ${GREEN}36)${NC} Conversión de audio a mp3 ${DIM}— wav/flac/m4a/ogg → mp3${NC}"
     echo ""
-    read -rp "  → Selecciona [1-35] (h = ayuda, 0 = salir): " mode_val
+    read -rp "  → Selecciona [1-36] (h = ayuda, 0 = salir): " mode_val
     echo ""
 
     case "$mode_val" in
@@ -3479,6 +3490,7 @@ if [[ "$INTERACTIVE" == true && -t 0 ]]; then
         32) MODE="compose" ;;
         33) MODE="hls" ;;
         35) MODE="syncav" ;;
+        36) MODE="convert-audio" ;;
         34|h|help|H|"?"|"")
             show_help
             echo ""
@@ -3770,7 +3782,11 @@ if [[ "$INTERACTIVE" == true && -t 0 ]]; then
         # -- Todos los demás modos: elegir directorio y archivo --
         *)
             echo -e "${BOLD}  ► Directorio de entrada${NC}"
-            echo -e "  ${DIM}¿Dónde están los vídeos?${NC}"
+            if [[ "$MODE" == "convert-audio" ]]; then
+                echo -e "  ${DIM}¿Dónde están los archivos de audio?${NC}"
+            else
+                echo -e "  ${DIM}¿Dónde están los vídeos?${NC}"
+            fi
             read -rp "  → $INPUT_DIR : " val
             [[ -n "$val" ]] && INPUT_DIR="$val"
 
@@ -3788,6 +3804,12 @@ if [[ "$INTERACTIVE" == true && -t 0 ]]; then
 
             # Seleccionar archivo(s) - multi-selección para modos batch
             case "$MODE" in
+                convert-audio)
+                    echo -e "${BOLD}  ► Selecciona los archivos de audio${NC}"
+                    if ! select_video_files "$INPUT_DIR" "$AUDIO_EXTENSIONS" "archivos de audio"; then
+                        exit 1
+                    fi
+                    ;;
                 cut|convert|gif|thumbnail|rotate|crop|fade|normalize|watermark|deinterlace|fps|speed|syncav|subtitles|audio-only|remux|tracks|concat|concat-smart)
                     echo -e "${BOLD}  ► Selecciona los vídeos${NC}"
                     if ! select_video_files "$INPUT_DIR"; then
@@ -3828,7 +3850,9 @@ if [[ "$INTERACTIVE" == true && -t 0 ]]; then
                 SELECTED_FILE="${SELECTED_FILES[0]}"
                 base_name=$(basename "$SELECTED_FILE")
                 base_name="${base_name%.*}"
-                ask_output_name "$base_name" "$(basename "$SELECTED_FILE" | sed 's/.*\.//')"
+                name_ext="$(basename "$SELECTED_FILE" | sed 's/.*\.//')"
+                [[ "$MODE" == "convert-audio" ]] && name_ext="${OUTPUT_FORMAT:-mp3}"
+                ask_output_name "$base_name" "$name_ext"
             elif [[ ${#SELECTED_FILES[@]} -gt 1 ]]; then
                 echo -e "  ${DIM}(${#SELECTED_FILES[@]} archivos, cada uno mantendrá su nombre)${NC}"
                 echo ""
@@ -3841,6 +3865,11 @@ if [[ "$INTERACTIVE" == true && -t 0 ]]; then
     # ══════════════════════════════════════════════════════════════════
 
     case "$MODE" in
+
+        convert-audio)
+            # Conversión a mp3 (o formato explícito con -of); sin más preguntas
+            OUTPUT_FORMAT="${OUTPUT_FORMAT:-mp3}"
+            ;;
 
         cut)
             cut_archivos=()
@@ -4599,6 +4628,7 @@ if [[ "$INTERACTIVE" == true && -t 0 ]]; then
         subtitles)    mode_name="Subtítulos" ;;
         concat)       mode_name="Unir vídeos" ;;
         audio-only)   mode_name="Extraer audio" ;;
+        convert-audio) mode_name="Convertir audio a mp3" ;;
         stabilize)    mode_name="Estabilizar" ;;
         adjust)       mode_name="Ajustar imagen" ;;
         censor)       mode_name="Censurar" ;;
@@ -4923,6 +4953,22 @@ case "$MODE" in
             rm -rf "$local_tmp"
             exit 1
         fi
+        exit 0
+        ;;
+    convert-audio)
+        # Convertir archivos de audio locales → mp3 (o -of explícito)
+        OUTPUT_FORMAT="${OUTPUT_FORMAT:-mp3}"
+        buscar_archivos "$AUDIO_EXTENSIONS" "$OUTPUT_FORMAT"
+        if [[ $total -eq 0 ]]; then
+            echo -e "${YELLOW}⚠${NC} No hay archivos de audio para convertir en $INPUT_DIR"
+            [[ $saltados -gt 0 ]] && echo -e "  ${DIM}($saltados ya convertidos)${NC}"
+            exit 0
+        fi
+        echo -e "${BOLD}► Encontrados${NC} $total archivos de audio → $OUTPUT_FORMAT"
+        mkdir -p "$OUTPUT_DIR"
+        for file in "${archivos[@]}"; do
+            extract_audio "$file" "$OUTPUT_DIR"
+        done
         exit 0
         ;;
     merge-audio)
