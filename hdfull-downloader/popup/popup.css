@@ -1,0 +1,195 @@
+:root {
+  --bg: #0f172a;
+  --card: #1e293b;
+  --card-2: #273449;
+  --text: #e2e8f0;
+  --muted: #94a3b8;
+  --accent: #22c55e;
+  --accent-2: #3b82f6;
+  --danger: #ef4444;
+  --radius: 10px;
+  font-size: 14px;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  width: 360px;
+  max-height: 560px;
+  overflow-y: auto;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  padding: 12px;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+header .titles { flex: 1; min-width: 0; }
+header h1 { font-size: 15px; font-weight: 700; }
+header .muted {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.icon-btn {
+  background: var(--card);
+  border: 1px solid #334155;
+  color: var(--text);
+  border-radius: 8px;
+  width: 30px;
+  height: 30px;
+  cursor: pointer;
+  font-size: 15px;
+}
+.icon-btn:hover { background: var(--card-2); }
+
+.card {
+  background: var(--card);
+  border-radius: var(--radius);
+  padding: 12px;
+  margin-bottom: 12px;
+}
+.card.primary { border: 1px solid var(--accent); }
+.muted-card { color: var(--muted); font-size: 13px; }
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.badge.playing { background: rgba(34, 197, 94, 0.15); color: var(--accent); }
+.badge.stream { background: rgba(59, 130, 246, 0.15); color: var(--accent-2); }
+.badge.file { background: #334155; color: var(--text); }
+.badge.seg { background: #3f3f46; color: var(--muted); }
+
+.muted { color: var(--muted); font-size: 12px; }
+.mono {
+  font-family: ui-monospace, "Cascadia Code", Menlo, monospace;
+  font-size: 11px;
+  word-break: break-all;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+
+.btn {
+  display: block;
+  width: 100%;
+  border: none;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  background: var(--card-2);
+  color: var(--text);
+}
+.btn:hover { filter: brightness(1.1); }
+.btn:disabled { opacity: 0.5; cursor: wait; }
+.btn.main {
+  background: var(--accent);
+  color: #052e16;
+}
+.btn.small {
+  padding: 6px 10px;
+  font-size: 12px;
+  width: auto;
+  white-space: nowrap;
+}
+
+.hint { margin-top: 8px; font-size: 12px; }
+
+h2 {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  margin: 14px 0 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.count {
+  background: var(--card-2);
+  border-radius: 999px;
+  padding: 1px 7px;
+  font-size: 11px;
+  color: var(--text);
+}
+
+.toggle {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  text-transform: none;
+  letter-spacing: 0;
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.list { list-style: none; }
+.list li {
+  background: var(--card);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.list .info { flex: 1; min-width: 0; }
+.list .name {
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.list .meta { font-size: 11px; color: var(--muted); }
+
+.status {
+  background: var(--card-2);
+  border-left: 3px solid var(--accent-2);
+  border-radius: 6px;
+  padding: 8px 10px;
+  font-size: 12px;
+  margin-top: 8px;
+  word-break: break-word;
+}
+.status.error { border-left-color: var(--danger); color: #fecaca; }
+.status.ok { border-left-color: var(--accent); }
+
+footer {
+  margin-top: 12px;
+  text-align: center;
+}
+.link {
+  background: none;
+  border: none;
+  color: var(--accent-2);
+  font-size: 12px;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.hidden { display: none !important; }

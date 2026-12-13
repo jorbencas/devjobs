@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <title>PlayCapture</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <header>
+    <img src="../icons/icon48.png" alt="" width="24" height="24" />
+    <div class="titles">
+      <h1>PlayCapture</h1>
+      <p id="page-title" class="muted">…</p>
+    </div>
+    <button id="btn-refresh" class="icon-btn" title="Actualizar">⟳</button>
+  </header>
+
+  <section id="playing-section" class="card primary hidden">
+    <div class="row">
+      <span class="badge playing">▶ Reproduciendo</span>
+      <span id="playing-meta" class="muted"></span>
+    </div>
+    <p id="playing-src" class="src mono"></p>
+    <button id="btn-download-playing" class="btn main">Descargar este vídeo</button>
+    <p id="playing-hint" class="hint muted hidden"></p>
+  </section>
+
+  <section id="idle-section" class="card muted-card hidden">
+    <p>No se está reproduciendo ningún vídeo en esta pestaña.</p>
+  </section>
+
+  <section id="streams-section" class="hidden">
+    <h2>Streams detectados <span id="streams-count" class="count"></span></h2>
+    <ul id="streams-list" class="list"></ul>
+  </section>
+
+  <section id="files-section" class="hidden">
+    <h2>
+      Archivos en la página <span id="files-count" class="count"></span>
+      <label class="toggle">
+        <input type="checkbox" id="toggle-all" />
+        <span>mostrar todo</span>
+      </label>
+    </h2>
+    <ul id="files-list" class="list"></ul>
+  </section>
+
+  <div id="status" class="status hidden"></div>
+
+  <footer>
+    <button id="btn-open-downloads" class="link">Abrir carpeta de descargas</button>
+  </footer>
+
+  <script src="popup.js"></script>
+</body>
+</html>

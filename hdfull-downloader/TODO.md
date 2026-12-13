@@ -1,83 +1,18 @@
-# TODO — hdfull-downloader
+# TODO — PlayCapture
 
-## Funcionalidad
-- [ ] Cola de películas: lista de URLs para descargar en serie
-- [ ] Retry automático si falla el captcha
-- [ ] Calidad selectable (720p, 1080p, etc.)
-- [ ] Subtítulos: descargar si están disponibles
-- [ ] Metadata: guardar título, sinopsis, año, género
-- [ ] Portada: descargar imagen de portada
-- [ ] Notificación push (ntfy.sh)
-- [ ] Multi-source: otros sitios además de HDFull
-- [ ] Batch mode: varias películas de una lista
-- [ ] Schedule: programar descargas para la noche
-- [ ] Speed limit
-- [ ] Verify: verificar que el MP4 es reproducible
-- [ ] Rename: renombrar según título
-- [ ] Organize: mover a carpeta por género/año
-- [ ] History: historial de películas descargadas
-- [ ] Watchlist: lista de pendientes
-- [ ] RSS: feed de nuevas películas
-- [ ] Search: buscar desde CLI
-- [ ] Dual audio
-- [ ] Quality auto: mejor calidad automáticamente
-- [ ] Resume download
-- [ ] Audio extraction
-- [ ] Series mode: temporada completa
-- [ ] Rating fetch (IMDb/TMDB)
-- [ ] Trailer download
-- [ ] Disk space check
-- [ ] ETA
-- [ ] Pause/Resume
-- [ ] Duplicate check
+## Hecho
+- [x] Eliminar legado HDFull (Python, Docker, menús, `.env`)
+- [x] Extensión MV3: detección `webRequest` + `<video>` en reproducción
+- [x] Descarga directa con `chrome.downloads`
+- [x] Ensamblaje HLS (master/media, TS + fMP4, BYTERANGE, AES-128)
+- [x] Ensamblaje DASH básico (SegmentList, SegmentTemplate, archivo único)
+- [x] Popup priorizando el vídeo en reproducción
 
-## Seguridad
-- [ ] Credential rotation
-- [ ] Encrypted storage
-- [ ] Session validation
-- [ ] Proxy support
-- [ ] Audit log
-
-## Tests
-- [ ] Test de login exitoso/fallido
-- [ ] Test de captcha
-- [ ] Test de descarga DASH/HLS/MP4/blob
-- [ ] Test de reintentos
-- [ ] Test de cola de películas
-- [ ] Test de verificación de MP4
-
-## Docker
-- [ ] Multi-stage build
-- [ ] Health check
-- [ ] Volumen downloads persistente
-- [ ] Variables de entorno para todo
-- [ ] Imagen ARM
-- [ ] Resource limits
-
-## UX
-- [ ] Menú mejorado con iconos
-- [ ] Progress bar real con ETA
-- [ ] Colores adaptativos
-- [ ] Preview de calidad antes de descargar
-- [ ] Resumen de película
-
-## Rendimiento
-- [ ] Connection pooling
-- [ ] Parallel download
-- [ ] Cache de metadata
-
-## Integración
-- [ ] ntfy.sh push
-- [ ] Telegram bot
-- [ ] Plex/Jellyfin auto-add
-- [ ] Radarr/Sonarr integration
-
-## Documentación
-- [ ] Troubleshooting
-- [ ] Changelog
-- [ ] Architecture diagram
-
-## Ideas locas
-- [ ] AI recommendation
-- [ ] Subtitle translator
-- [ ] Synopsis generator (IA)
+## Siguiente
+- [ ] Opciones: prefijo de nombre de archivo, carpeta relativa, auto-descarga al pausar
+- [ ] Firefox (MV2 o `webRequest` + `browser.downloads`)
+- [ ] Soporte DASH `SegmentTemplate` con `$Time$` / `template@presentationTimeOffset`
+- [ ] HLS con `#EXT-X-DISCONTINUITY` → cue sheets / ffmpeg opcional
+- [ ] YouTube: agrupar peticiones `videoplayback` (init + segments) cuando no hay m3u8
+- [ ] Detección de subtítulos (`.vtt`, `TextTrack`) como descarga secundaria
+- [ ] Tests manuales: Dailymotion, Vimeo, reproductores JW/Video.js, Plex, Kodi web
