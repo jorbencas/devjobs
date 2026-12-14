@@ -6,16 +6,35 @@
 const SESSION_KEY = (tabId) => `tab:${tabId}`;
 const MAX_ITEMS = 400;
 const SEGMENT_MAX_BYTES = 5 * 1024 * 1024; // <5 MB sin extensión => chunk, no archivo
+const YT_MIN_SEGS = 6; // mín. fragmentos videoplayback para ofrecer ensamblado
+const YT_COOLDOWN_MS = 8000; // auto-descarga al pausar: una vez por ventana
+
+const DEFAULT_SETTINGS = {
+  filenamePrefix: "",
+  subfolder: "",
+  autoDownloadOnPause: false
+};
 
 // requestId -> {url, tabId} (para cruzar cabeceras con la petición)
 const reqMeta = new Map();
 
+// auto-descargas por pestaña: tabId -> ts último auto-download
+const autoDlAt = new Map();
+
 // ───────────────────────── utilidades de estado ─────────────────────────
+
+async function getSettings() {
+  try {
+    return { ...DEFAULT_SETTINGS, ...(await chrome.storage.sync.get(DEFAULT_SETTINGS)) };
+  } catch (e) {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
 
 async function getState(tabId) {
   const key = SESSION_KEY(tabId);
   const got = await chrome.storage.session.get(key);
-  return got[key] || { items: [], playing: null, pageTitle: "" };
+  return got[key] || { items: [], playing: null, pageTitle: "", yt: {} };
 }
 
 async function setState(tabId, state) {
@@ -32,6 +51,7 @@ function classifyUrl(url) {
   if (/\.mpd$/.test(clean)) return "manifest";
   if (/\.(mp4|m4v|webm|mkv|mov|flv|avi|ogv|3gp)$/.test(clean)) return "file";
   if (/\.(m4a|mp3|aac|ogg|oga|wav|opus|flac)$/.test(clean)) return "file";
+  if (/\.(vtt|srt|ass|ssa|sub)$/.test(clean)) return "subtitle";
   if (/\.(ts|m4s|cmfv|cmfa|mp4a|aac\.url|key)$/.test(clean)) return "segment";
   return null;
 }
@@ -57,6 +77,8 @@ function extFromContentType(ct) {
     "audio/ogg": "ogg",
     "audio/wav": "wav",
     "audio/x-wav": "wav",
+    "text/vtt": "vtt",
+    "application/x-subrip": "srt",
     "application/vnd.apple.mpegurl": "m3u8",
     "application/x-mpegurl": "m3u8",
     "application/dash+xml": "mpd"
@@ -72,6 +94,93 @@ function sanitizeFilename(name) {
     .slice(0, 150) || "video";
 }
 
+// ───────────────────────── YouTube / MSE chunks ─────────────────────────
+
+function isYoutubeChunk(url, contentType, size) {
+  if (!/googlevideo\.com\/videoplayback|\/youtube\.com\/api\/playback/.test(url)) {
+    // también aplica a otros MSE genéricos con range=
+    if (!/[?&]range=\d+-/.test(url)) return false;
+    if (!contentType) return size > 0 && size < SEGMENT_MAX_BYTES;
+    return /^video\/|^audio\//.test(contentType) && size < SEGMENT_MAX_BYTES;
+  }
+  return true;
+}
+
+function ytGroupKey(url) {
+  try {
+    const u = new URL(url);
+    const keep = ["itag", "id", "mime", "mn", "ms", "mv", "mip", "mvi", "requiressl", "source", "ctier"];
+    const parts = [];
+    for (const k of keep) {
+      const v = u.searchParams.get(k);
+      if (v != null) parts.push(`${k}=${v}`);
+    }
+    // path de videoplayback solía llevar el id
+    const pathId = (u.pathname.match(/\/([^/]+)\/videoplayback/) || [])[1] || "";
+    return `${u.origin}|${pathId}|${parts.join("&")}`;
+  } catch (e) {
+    return url;
+  }
+}
+
+function parseRangeParam(url) {
+  try {
+    const r = new URL(url).searchParams.get("range");
+    if (!r) return null;
+    const m = /^(\d+)-(\d*)$/.exec(r);
+    if (!m) return null;
+    return { start: parseInt(m[1], 10), end: m[2] ? parseInt(m[2], 10) : null };
+  } catch (e) {
+    return null;
+  }
+}
+
+async function noteYtChunk(tabId, url, size, contentType) {
+  const state = await getState(tabId);
+  if (!state.yt) state.yt = {};
+  const key = ytGroupKey(url);
+  if (!state.yt[key]) state.yt[key] = { segs: [], size: 0, contentType: "", ts: Date.now() };
+  const g = state.yt[key];
+  if (g.segs.some((s) => s.url === url)) return;
+  const range = parseRangeParam(url);
+  g.segs.push({ url, start: range ? range.start : g.segs.length, end: range ? range.end : null, size: size || 0 });
+  g.segs.sort((a, b) => a.start - b.start);
+  g.size += size || 0;
+  if (contentType) g.contentType = contentType;
+  g.ts = Date.now();
+
+  // podar grupos viejos
+  const keys = Object.keys(state.yt);
+  if (keys.length > 8) {
+    keys.sort((a, b) => state.yt[a].ts - state.yt[b].ts);
+    for (let i = 0; i < keys.length - 8; i++) delete state.yt[keys[i]];
+  }
+
+  if (g.segs.length >= YT_MIN_SEGS) {
+    const mseUrl = `mse://${encodeURIComponent(key)}`;
+    const existing = state.items.find((i) => i.url === mseUrl);
+    const item = {
+      url: mseUrl,
+      kind: "mse",
+      ext: "",
+      contentType: g.contentType || "",
+      size: g.size,
+      name: "",
+      segCount: g.segs.length,
+      ts: Date.now()
+    };
+    if (existing) {
+      Object.assign(existing, item);
+    } else {
+      state.items.push(item);
+    }
+  }
+  await setState(tabId, state);
+  await updateBadge(tabId);
+}
+
+// ───────────────────────── alto nivel de items ─────────────────────────
+
 async function addItem(tabId, item) {
   if (tabId < 0) return;
   const state = await getState(tabId);
@@ -85,7 +194,6 @@ async function addItem(tabId, item) {
   }
   state.items.push(item);
   if (state.items.length > MAX_ITEMS) {
-    // descartar primero segmentos antiguos
     const idx = state.items.findIndex((i) => i.kind === "segment");
     state.items.splice(idx >= 0 ? idx : 0, 1);
   }
@@ -123,7 +231,7 @@ chrome.webRequest.onBeforeRequest.addListener(
     }
     const kind = classifyUrl(details.url);
     if (!kind) return;
-    reqMeta.set(details.requestId, { url: details.url, tabId: details.tabId });
+    reqMeta.set(details.requestId, { url: details.url, tabId: details.tabId, kind });
     addItem(details.tabId, {
       url: details.url,
       kind,
@@ -158,8 +266,14 @@ chrome.webRequest.onHeadersReceived.addListener(
     }
 
     const ctBase = (ct.split(";")[0] || "").trim().toLowerCase();
-    let kind = classifyUrl(meta.url);
+    let kind = meta.kind || classifyUrl(meta.url);
     const ctExt = extFromContentType(ct);
+
+    // chunks MSE / YouTube sin extensión
+    if (!kind && isYoutubeChunk(meta.url, ctBase, size)) {
+      noteYtChunk(meta.tabId, meta.url, size, ctBase);
+      return;
+    }
 
     // sin extensión útil: decidir por content-type y tamaño
     if (!kind && (ctBase.startsWith("video/") || ctBase.startsWith("audio/"))) {
@@ -169,9 +283,11 @@ chrome.webRequest.onHeadersReceived.addListener(
       }
       if (ctBase === "application/dash+xml") kind = "manifest";
     }
+    if (!kind && (ctBase === "text/vtt" || ctBase === "application/x-subrip")) {
+      kind = "subtitle";
+    }
     if (!kind) return;
 
-    // enlace directo grande sin extensión conocida => archivo
     if (kind === "segment" && size >= SEGMENT_MAX_BYTES) kind = "file";
 
     addItem(meta.tabId, {
@@ -188,7 +304,7 @@ chrome.webRequest.onHeadersReceived.addListener(
   ["responseHeaders"]
 );
 
-// ───────────────────────── estado del <video> (content script) ─────────────────────────
+// ───────────────────────── mensajes ─────────────────────────
 
 chrome.runtime.onMessage.addListener((msg, sender, respond) => {
   if (msg.type === "MEDIA_STATE") {
@@ -196,22 +312,32 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
     if (tabId == null) return false;
     (async () => {
       const state = await getState(tabId);
-      // priorizar el frame con el vídeo más grande que se esté reproduciendo;
-      // null no borra (otros frames/iframes pueden tener el vídeo)
       const incoming = msg.playing || null;
+      const wasLive = state.playing && !state.playing.paused;
       if (incoming) {
         const cur = state.playing;
         const score = (p) => (p ? (p.paused ? 0 : 1) * (p.w * p.h + 1) : -1);
-        if (!cur || score(incoming) > score(cur)) state.playing = incoming;
+        const sameSrc = cur && incoming.src && incoming.src === cur.src;
+        // misma fuente → siempre (para reflejar pausa); si no, mayor reproducción
+        if (!cur || sameSrc || score(incoming) > score(cur)) {
+          state.playing = incoming;
+        }
       } else if (msg.reset) {
         state.playing = null;
       }
       if (msg.pageTitle) state.pageTitle = msg.pageTitle;
       await setState(tabId, state);
       await updateBadge(tabId);
+
+      // auto-descarga al pausar
+      const nowPlaying = state.playing;
+      const justPaused = wasLive && nowPlaying && nowPlaying.paused && msg.reason === "pause";
+      if (justPaused) {
+        await maybeAutoDownload(tabId, state);
+      }
       respond({ ok: true });
     })();
-    return true; // respuesta async
+    return true;
   }
 
   if (msg.type === "GET_STATE") {
@@ -222,10 +348,15 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
     return true;
   }
 
+  if (msg.type === "GET_SETTINGS") {
+    (async () => respond(await getSettings()))();
+    return true;
+  }
+
   if (msg.type === "DOWNLOAD") {
     (async () => {
       try {
-        const result = await startDownload(msg.item, msg.pageTitle || "");
+        const result = await startDownload(msg.item, msg.pageTitle || "", msg.tabId);
         respond({ ok: true, ...result });
       } catch (e) {
         respond({ ok: false, error: String(e && e.message || e) });
@@ -251,45 +382,129 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
   return false;
 });
 
-// ───────────────────────── descarga ─────────────────────────
+async function maybeAutoDownload(tabId, state) {
+  const settings = await getSettings();
+  if (!settings.autoDownloadOnPause) return;
+  const last = autoDlAt.get(tabId) || 0;
+  if (Date.now() - last < YT_COOLDOWN_MS) return;
+  autoDlAt.set(tabId, Date.now());
 
-function suggestFilename(item, pageTitle) {
-  if (item.name) return sanitizeFilename(item.name);
-  let base = "";
+  const item = pickDownloadableItem(state);
+  if (!item) return;
   try {
-    const u = new URL(item.url);
-    base = decodeURIComponent(u.pathname.split("/").pop() || "");
-  } catch (e) { /* ignore */ }
-  base = sanitizeFilename(base.replace(/\.[a-z0-9]{2,5}$/i, ""));
-  const ext = item.ext || extFromUrl(item.url) || extFromContentType(item.contentType) || "mp4";
-  if (base && base !== "video" && !/^(index|master|playlist|chunk|segment|init)$/i.test(base)) {
-    return `${base}.${ext}`;
+    await startDownload(item, state.pageTitle || "", tabId);
+  } catch (e) {
+    console.warn("PlayCapture: auto-download falló", e);
   }
-  const title = sanitizeFilename(pageTitle || "video");
-  return `${title}.${ext}`;
 }
 
-async function startDownload(item, pageTitle) {
-  const filename = suggestFilename(item, pageTitle);
+function pickDownloadableItem(state) {
+  const playing = state.playing;
+  if (playing && !playing.isBlob && !playing.isMse && playing.src && /^https?:/.test(playing.src)) {
+    return {
+      url: playing.src,
+      kind: "file",
+      ext: extFromUrl(playing.src) || "",
+      contentType: "",
+      size: 0,
+      name: ""
+    };
+  }
+  const streams = (state.items || []).filter((i) => i.kind === "manifest");
+  if (streams.length) {
+    return streams.slice().sort((a, b) => (b.size || 0) - (a.size || 0))[0];
+  }
+  const mses = (state.items || []).filter((i) => i.kind === "mse");
+  if (mses.length) {
+    return mses.slice().sort((a, b) => (b.segCount || 0) - (a.segCount || 0))[0];
+  }
+  return null;
+}
 
-  if (item.kind === "file") {
+// ───────────────────────── descarga ─────────────────────────
+
+async function applyFilename(name, settings) {
+  let out = sanitizeFilename(name);
+  if (settings.filenamePrefix) {
+    out = sanitizeFilename(settings.filenamePrefix + out);
+  }
+  if (settings.subfolder) {
+    const folder = settings.subfolder.replace(/^\/+|\/+$/g, "");
+    if (folder && !folder.includes("..")) {
+      return `${folder}/${out}`;
+    }
+  }
+  return out;
+}
+
+async function suggestFilename(item, pageTitle, settings) {
+  let base;
+  if (item.name) {
+    base = sanitizeFilename(item.name);
+  } else {
+    let raw = "";
+    try {
+      const u = new URL(item.url);
+      raw = decodeURIComponent(u.pathname.split("/").pop() || "");
+    } catch (e) { /* ignore */ }
+    if (item.kind === "mse") raw = "";
+    const stem = sanitizeFilename(raw.replace(/\.[a-z0-9]{2,5}$/i, ""));
+    const ext =
+      item.ext ||
+      extFromUrl(item.url) ||
+      extFromContentType(item.contentType) ||
+      (item.kind === "subtitle" ? "vtt" : item.kind === "mse" ? "mp4" : "mp4");
+    if (stem && stem !== "video" && !/^(index|master|playlist|chunk|segment|init)$/i.test(stem)) {
+      base = `${stem}.${ext}`;
+    } else {
+      base = `${sanitizeFilename(pageTitle || "video")}.${ext}`;
+    }
+  }
+  // asegurar extensión
+  if (!/\.[a-z0-9]{2,5}$/i.test(base)) {
+    const ext = item.ext || extFromContentType(item.contentType) || (item.kind === "subtitle" ? "vtt" : "mp4");
+    base = `${base}.${ext}`;
+  }
+  return applyFilename(base, settings);
+}
+
+async function startDownload(item, pageTitle, tabId) {
+  const settings = await getSettings();
+  const filename = await suggestFilename(item, pageTitle, settings);
+
+  if (item.kind === "file" || item.kind === "subtitle") {
     const id = await chrome.downloads.download({
       url: item.url,
       filename,
       saveAs: false
     });
-    return { id, filename, mode: "directo" };
+    return { id, filename, mode: item.kind === "subtitle" ? "subtítulo" : "directo" };
   }
 
   if (item.kind === "manifest") {
     const ext = (item.ext || extFromUrl(item.url) || "").toLowerCase();
     if (ext === "m3u8" || /m3u8/i.test(item.url)) {
-      return await downloadHls(item, filename);
+      return await downloadViaOffscreen({ type: "HLS_ASSEMBLE", url: item.url, filename });
     }
     if (ext === "mpd" || /\.mpd/i.test(item.url)) {
-      return await downloadDash(item, filename);
+      return await downloadViaOffscreen({ type: "DASH_ASSEMBLE", url: item.url, filename });
     }
     throw new Error("Tipo de manifiesto no soportado");
+  }
+
+  if (item.kind === "mse") {
+    if (tabId == null) throw new Error("Pestaña desconocida para ensamblar MSE");
+    const state = await getState(tabId);
+    const key = decodeURIComponent(String(item.url).replace(/^mse:\/\//, ""));
+    const group = state.yt && state.yt[key];
+    if (!group || !group.segs || !group.segs.length) {
+      throw new Error("Grupo MSE expirado; vuelve a reproducir unos segundos");
+    }
+    return await downloadViaOffscreen({
+      type: "MSE_ASSEMBLE",
+      segs: group.segs,
+      filename
+    });
   }
 
   throw new Error("Este elemento es un fragmento; descarga el manifiesto o el archivo completo");
@@ -304,10 +519,9 @@ async function ensureOffscreen() {
     await chrome.offscreen.createDocument({
       url: "offscreen.html",
       reasons: ["BLOBS"],
-      justification: "Ensamblar streams HLS/DASH en un blob descargable"
+      justification: "Ensamblar streams HLS/DASH/MSE en un blob descargable"
     });
   } catch (e) {
-    // ya existe (carrera entre descargas) u otro error no fatal
     if (!/already exists|Only a single offscreen/i.test(String(e && e.message))) {
       throw e;
     }
@@ -325,7 +539,6 @@ async function downloadViaOffscreen(job) {
     filename: res.filename,
     saveAs: false
   });
-  // liberar el blob cuando termine
   const listener = (delta) => {
     if (delta.id !== id || !delta.state) return;
     const st = delta.state.current;
@@ -338,33 +551,17 @@ async function downloadViaOffscreen(job) {
   return { id, filename: res.filename, mode: res.mode || "stream" };
 }
 
-function downloadHls(item, filename) {
-  return downloadViaOffscreen({
-    type: "HLS_ASSEMBLE",
-    url: item.url,
-    filename
-  });
-}
-
-function downloadDash(item, filename) {
-  return downloadViaOffscreen({
-    type: "DASH_ASSEMBLE",
-    url: item.url,
-    filename
-  });
-}
-
 // ───────────────────────── limpieza ─────────────────────────
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   clearState(tabId);
+  autoDlAt.delete(tabId);
 });
 
 chrome.tabs.onActivated.addListener(async ({ tabId }) => {
   await updateBadge(tabId);
 });
 
-// limpiar estados huérfanos de sesión al arrancar
 chrome.runtime.onStartup.addListener(async () => {
   const all = await chrome.storage.session.get();
   const keep = {};

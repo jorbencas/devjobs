@@ -85,18 +85,18 @@ function parseMedia(text, baseUrl) {
   const segments = [];
   let init = null;
   let key = null;
-  let duration = 0;
-  let byterange = null;
   let pendingDur = null;
   let pendingRange = null;
   let endlist = false;
   let mediaSequence = 0;
   let segIndex = 0;
+  let discontinuity = false;
 
   for (const raw of lines) {
     const line = raw.trim();
     if (!line) continue;
     if (line.startsWith("#EXT-X-ENDLIST")) endlist = true;
+    else if (line.startsWith("#EXT-X-DISCONTINUITY")) discontinuity = true;
     else if (line.startsWith("#EXT-X-MAP:")) {
       const a = parseAttributes(line.slice("#EXT-X-MAP:".length));
       init = { url: resolveUrl(baseUrl, a.URI), range: a.BYTERANGE || null };
@@ -117,7 +117,13 @@ function parseMedia(text, baseUrl) {
         const m = /^(\d+)(?:@(\d+))?$/.exec(range);
         if (m) {
           const len = parseInt(m[1], 10);
-          const start = m[2] != null ? parseInt(m[2], 10) : 0;
+          // sin @offset: continúa donde terminó el anterior (spec HLS)
+          const prev = segments.length ? segments[segments.length - 1] : null;
+          const start = m[2] != null
+            ? parseInt(m[2], 10)
+            : prev && prev.range
+              ? prev.range.start + prev.range.len
+              : 0;
           range = { len, start };
         } else range = null;
       }
@@ -125,8 +131,10 @@ function parseMedia(text, baseUrl) {
         url: resolveUrl(baseUrl, line),
         duration: pendingDur || 0,
         range,
-        mediaSequence: mediaSequence + segIndex
+        mediaSequence: mediaSequence + segIndex,
+        discontinuity
       });
+      discontinuity = false;
       segIndex++;
       pendingDur = null;
       pendingRange = null;
@@ -329,60 +337,82 @@ async function assembleDash(job) {
     const initTpl = template.getAttribute("initialization");
     const startNumber = parseInt(template.getAttribute("startNumber") || "1", 10);
     const timescale = parseInt(template.getAttribute("timescale") || "1", 10);
+    const pto = parseInt(
+      template.getAttribute("presentationTimeOffset") ||
+      rep.getAttribute("presentationTimeOffset") ||
+      as.getAttribute("presentationTimeOffset") ||
+      "0",
+      10
+    );
     if (!mediaTpl) throw new Error("SegmentTemplate sin media");
 
     const timeline = childByLocal(template, "SegmentTimeline");
-    const numbers = [];
+    const timelineSegs = []; // {n, t}
+
     if (timeline) {
       let n = startNumber;
+      let currentTime = 0;
+      let first = true;
       for (const s of childrenByLocal(timeline, "S")) {
-        const t = s.getAttribute("t");
+        const tAttr = s.getAttribute("t");
         const d = parseInt(s.getAttribute("d") || "0", 10);
         const r = parseInt(s.getAttribute("r") || "0", 10);
-        if (t != null && numbers.length === 0) {
-          // primer segmento: derivar índice de t/timescale si hace falta
+        if (tAttr != null) {
+          currentTime = parseInt(tAttr, 10);
+        } else if (first && pto) {
+          currentTime = pto;
         }
+        first = false;
         for (let i = 0; i <= r; i++) {
-          numbers.push(n++);
+          timelineSegs.push({ n, t: currentTime });
+          n++;
+          currentTime += d;
         }
-        void d;
       }
     } else {
       const segDur = parseInt(template.getAttribute("duration") || "0", 10);
-      const mediaSet = childByLocal(rep, "SegmentBase") || childByLocal(as, "SegmentBase");
-      void mediaSet;
       const mpdDur = mpd.getAttribute("mediaPresentationDuration") || "";
       const secs = parseIsoDuration(mpdDur);
       if (!segDur || !secs) throw new Error("No se pudo calcular el nº de segmentos DASH");
       const count = Math.ceil((secs * timescale) / segDur);
-      for (let i = 0; i < count; i++) numbers.push(startNumber + i);
+      const t0 = pto || 0;
+      for (let i = 0; i < count; i++) {
+        timelineSegs.push({ n: startNumber + i, t: t0 + i * segDur });
+      }
     }
-    if (!numbers.length) throw new Error("SegmentTemplate sin segmentos");
+    if (!timelineSegs.length) throw new Error("SegmentTemplate sin segmentos");
 
     const repId = rep.getAttribute("id") || "";
     const width = rep.getAttribute("width") || as.getAttribute("width") || "";
     const bandw = rep.getAttribute("bandwidth") || "";
+    const NUM = "«NUM»";
+    const TIME = "«TIME»";
     const fill = (tpl) =>
       tpl
         .replace(/\$RepresentationID\$/g, repId)
         .replace(/\$Bandwidth\$/g, bandw)
-        .replace(/\$Number(%0\d+)?\$/g, (m, pad) => {
-          // el número lo rellenamos después; marcador temporal
-          return m;
-        })
-        .replace(/\$Width\$/g, width);
+        .replace(/\$Width\$/g, width)
+        .replace(/\$Number(%0\d+d)?\$/g, (m, pad) => NUM + (pad || ""))
+        .replace(/\$Time\$/g, TIME);
 
-    const mediaPattern = fill(mediaTpl);
-    const initUrl = initTpl ? resolveUrl(repUrl, fill(initTpl)) : null;
-
-    const segUrls = numbers.map((n) => {
-      const u = mediaPattern.replace(/\$Number(%0\d+)?\$/g, (m, pad) => {
+    const applyNum = (s, n) =>
+      s.replace(/«NUM»(%0\d+d)?/g, (m, pad) => {
         if (pad) {
-          const widthNum = parseInt(pad.slice(1), 10);
-          return String(n).padStart(widthNum, "0");
+          const mm = /0(\d+)/.exec(pad);
+          const w = mm ? parseInt(mm[1], 10) : 0;
+          return w ? String(n).padStart(w, "0") : String(n);
         }
         return String(n);
       });
+
+    const mediaPattern = fill(mediaTpl);
+    const firstT = pto || (timelineSegs[0] ? timelineSegs[0].t : 0);
+    const initUrl = initTpl
+      ? resolveUrl(repUrl, applyNum(fill(initTpl), startNumber).split(TIME).join(String(firstT)))
+      : null;
+
+    const segUrls = timelineSegs.map((seg) => {
+      const u = applyNum(mediaPattern, seg.n).split(TIME).join(String(seg.t));
       return resolveUrl(repUrl, u);
     });
     return await concatUrls(initUrl, segUrls, job, as);
@@ -439,6 +469,45 @@ async function concatUrls(initUrl, segUrls, job, as) {
   return { ok: true, blobUrl, filename, mode: `dash (${segUrls.length} fragmentos)` };
 }
 
+// ───────────────────────── MSE (YouTube / videoplayback) ─────────────────────────
+
+async function assembleMse(job) {
+  const segs = Array.isArray(job.segs) ? job.segs.slice() : [];
+  if (!segs.length) throw new Error("Grupo MSE sin segmentos");
+  segs.sort((a, b) => (a.start || 0) - (b.start || 0));
+
+  const parts = [];
+  let failed = 0;
+  for (let i = 0; i < segs.length; i++) {
+    const s = segs[i];
+    try {
+      let range = null;
+      if (s.start != null && s.end != null && s.end > s.start) {
+        range = `bytes=${s.start}-${s.end}`;
+      }
+      parts.push(await fetchBytes(s.url, range));
+    } catch (e) {
+      failed++;
+      if (failed > Math.max(3, segs.length * 0.15)) {
+        throw new Error(`Demasiados fragmentos fallidos (${failed}/${segs.length})`);
+      }
+    }
+  }
+  if (!parts.length) throw new Error("Ningún fragmento MSE se pudo descargar");
+
+  // init en el primer rango que empieza en 0 suele ser la inicialización fMP4
+  const isTs = !/mp4|cmfv|init/i.test(String(job.filename || ""));
+  const ext = /\.(ts)$/i.test(String(job.filename || "")) ? "ts" : "mp4";
+  const filename = ensureExt(sanitize(job.filename), ext);
+  const blobUrl = registerBlob(parts, isTs ? "video/mp2t" : "video/mp4");
+  return {
+    ok: true,
+    blobUrl,
+    filename,
+    mode: `mse (${segs.length} fragmentos)`
+  };
+}
+
 // ───────────────────────── mensajes ─────────────────────────
 
 chrome.runtime.onMessage.addListener((msg, sender, respond) => {
@@ -463,6 +532,13 @@ chrome.runtime.onMessage.addListener((msg, sender, respond) => {
 
   if (msg.type === "DASH_ASSEMBLE") {
     assembleDash(msg).then(respond).catch((e) => {
+      respond({ ok: false, error: String((e && e.message) || e) });
+    });
+    return true;
+  }
+
+  if (msg.type === "MSE_ASSEMBLE") {
+    assembleMse(msg).then(respond).catch((e) => {
       respond({ ok: false, error: String((e && e.message) || e) });
     });
     return true;

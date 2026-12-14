@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PlayCapture",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Detecta el vídeo que se está reproduciendo en cualquier web y descárgalo con un clic en tu carpeta de descargas.",
   "permissions": [
     "webRequest",
@@ -13,6 +13,10 @@
   "host_permissions": ["<all_urls>"],
   "background": {
     "service_worker": "background.js"
+  },
+  "options_ui": {
+    "page": "options/options.html",
+    "open_in_tab": true
   },
   "action": {
     "default_popup": "popup/popup.html",

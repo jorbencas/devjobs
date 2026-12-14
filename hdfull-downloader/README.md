@@ -39,13 +39,29 @@ Extensión de navegador (Chrome/Edge, Manifest V3) que detecta **el vídeo que s
 
 Reproduce **3–5 segundos** para que se solicite el manifiesto (`.m3u8`/`.mpd`). Si el vídeo se ensambla en memoria (MSE), la tarjeta principal mostrará `stream detectado: …`. El botón **Descargar este vídeo** ensambla entonces todos los segmentos (mejor calidad del master) en un único archivo. El modo usado aparece en el estado: p. ej. `hls (84 segmentos, 1920×1080)`.
 
+#### YouTube y otros MSE sin manifiesto
+
+Reproduce **unos segundos** para que se emitan los fragmentos `videoplayback` (o equivalentes). La extensión los agrupa (init + segmentos) y ofrece la fila **mse** en **Streams detectados**; al descargar, se concatenan en un `.mp4`.
+
 #### Vídeo en iframe
 
 Funciona igual: el *content script* corre en **todos los frames**, incluidos iframes de otros dominios.
 
 #### Varias fuentes en la página
 
-Sin reproducir nada (o en pausa), revisa **Streams detectados** y **Archivos en la página** y pulsa **Descargar** en la fila que quieras. El checkbox **mostrar todo** añade segmentos (`.ts`, chunks); por defecto está apagado.
+Sin reproducir nada (o en pausa), revisa **Streams detectados**, **Subtítulos** y **Archivos en la página**. El checkbox **mostrar todo** añade segmentos (`.ts`, chunks); por defecto está apagado.
+
+### Opciones
+
+Clic derecho en el icono → **Opciones** (o desde el pie del popup → **Opciones**):
+
+| Opción | Efecto |
+|---|---|
+| **Prefijo de nombre** | Se antepondrá a cada archivo descargado. |
+| **Subcarpeta en Descargas** | Subdirectorio relativo (p. ej. `PlayCapture`). Vacío = raíz. |
+| **Descargar al pausar** | Al pausar el vídeo en reproducción, inicia la descarga una sola vez (cooldown 8 s). |
+
+Los ajustes se guardan en `chrome.storage.sync` (se sincronizan con tu perfil de Chrome).
 
 ### Interfaz
 
@@ -55,10 +71,11 @@ Sin reproducir nada (o en pausa), revisa **Streams detectados** y **Archivos en 
 |---|---|
 | Cabecera + ⟳ | Título de la pestaña; **⟳** recarga el estado detectado. |
 | **▶ Reproduciendo** | Vídeo actual (resolución, duración, URL). Botón **Descargar este vídeo**. |
-| **Streams detectados** | Manifiestos `.m3u8`/`.mpd`; **Descargar** ensambla ese stream. |
+| **Streams detectados** | Manifiestos `.m3u8`/`.mpd` y grupos **mse**; **Descargar** ensambla. |
+| **Subtítulos** | `.vtt`/`.srt` detectados; descarga directa. |
 | **Archivos en la página** | MP4/WebM/audio ≥ 5 MB; **Descargar** va directo a la URL con cookies del sitio. |
 | Barra de estado | Progreso (verde) o error (rojo) de la descarga en curso. |
-| Pie | **Abrir carpeta de descargas**. |
+| Pie | **Abrir carpeta de descargas** · **Opciones**. |
 
 #### Badge del icono
 
@@ -72,12 +89,13 @@ Sin reproducir nada (o en pausa), revisa **Streams detectados** y **Archivos en 
 
 ## Comportamiento interno
 
-1. **Detección de red** — `chrome.webRequest` clasifica cada petición de la pestaña por extensión (`.m3u8`, `.mpd`, `.mp4`, `.ts`…) o, si no la tiene, por `Content-Type` y `Content-Length` (chunk pequeño = segmento; ≥ 5 MB = archivo). El resultado se guarda en `chrome.storage.session` por pestaña y se limpia al navegar o cerrarla.
-2. **Vídeo en reproducción** — `content.js` rastrea los `<video>` (todos los frames) y envía al *service worker* cuál reproduce y su tamaño en píxeles (para elegir el principal si hay varios).
-3. **Descarga directa** — `chrome.downloads.download(url)`: el navegador usa sus cookies de ese dominio, igual que en un enlace normal.
+1. **Detección de red** — `chrome.webRequest` clasifica cada petición de la pestaña por extensión (`.m3u8`, `.mpd`, `.mp4`, `.vtt`, `.ts`…) o, si no la tiene, por `Content-Type` y `Content-Length`. Los chunks MSE/YouTube se agrupan por `itag`/id. El estado se guarda en `chrome.storage.session` por pestaña y se limpia al navegar o cerrarla.
+2. **Vídeo en reproducción** — `content.js` rastrea los `<video>` (todos los frames) y envía al *service worker* cuál reproduce, su tamaño en píxeles y el motivo de pausa.
+3. **Descarga directa** — `chrome.downloads.download(url)`: el navegador usa sus cookies de ese dominio; el nombre aplica prefijo y subcarpeta de Opciones.
 4. **Descarga de streams** — el *service worker* MV3 no puede crear `URL.createObjectURL`, así que un documento **offscreen** ensambla el stream en un `Blob` y lo pasa a `chrome.downloads`:
-   - **HLS**: mejor variante del master → segmentos (con `#EXT-X-MAP`, `#EXT-X-BYTERANGE`, AES-128 si `#EXT-X-KEY`) → concatenado TS o fMP4.
-   - **DASH**: `SegmentList`, `SegmentTemplate` (`$Number$`/`SegmentTimeline`) o archivo único por `BaseURL`.
+   - **HLS**: mejor variante del master → segmentos (`#EXT-X-MAP`, `#EXT-X-BYTERANGE`, AES-128, discontinuidades) → TS o fMP4.
+   - **DASH**: `SegmentList`, `SegmentTemplate` (`$Number$`, `$Time$`, `SegmentTimeline`, `presentationTimeOffset`) o archivo único.
+   - **MSE**: fragmentos ordenados por rango `bytes=` → concatenado.
    - Al terminar se revoca el blob para liberar memoria.
 
 ---
@@ -87,11 +105,9 @@ Sin reproducir nada (o en pausa), revisa **Streams detectados** y **Archivos en 
 | Área | Límite |
 |---|---|
 | **DRM** | Widevine / FairPlay / PlayReady no soportados (imposible para cualquier extensión). |
-| **YouTube** | MSE sin manifiesto accesible; el botón principal puede no aparecer (ver `TODO.md`). |
 | **Directos en vivo** | HLS sin `#EXT-X-ENDLIST` y DASH `type=dynamic`: solo lo ya disponible, no captura continua. |
 | **Cifrado HLS** | Solo AES-128; `SAMPLE-AES` y métodos propietarios → error. |
-| **DASH avanzado** | `SegmentTemplate` con `$Time$` / `presentationTimeOffset` pendiente. |
-| **Pistas** | Un solo flujo (mayor bitrate de vídeo); no combina audio separado ni subtítulos. |
+| **Pistas** | Un solo flujo de vídeo; no combina audio separado. |
 | **Navegadores** | Solo Chromium (Chrome/Edge). Firefox y Safari no probados. |
 | **Alcance** | Detecta y descarga; no reproduce, no quita anuncios. |
 
@@ -102,9 +118,10 @@ Sin reproducir nada (o en pausa), revisa **Streams detectados** y **Archivos en 
 | Síntoma | Qué probar |
 |---|---|
 | *No se está reproduciendo ningún vídeo* | Dale a ▶ y espera 2 s; pulsa ⟳. |
-| *Descargar este vídeo* desactivado con *stream en memoria* | Reproduce 5–10 s y pulsa ⟳ (el manifiesto suele pedirse al empezar). |
+| *Descargar este vídeo* desactivado con *stream en memoria* | Reproduce 5–10 s y pulsa ⟳ (suelen faltar fragmentos o manifiesto). |
 | *HTTP 403/404 al obtener…* | Enlace firmado caducado: vuelve a reproducir y descarga enseguida. |
 | *Demasiados segmentos fallidos* | CDN inestable o URLs de corta vida; reintenta. |
+| *Grupo MSE expirado* | Vuelve a reproducir unos segundos y descarga de nuevo. |
 | La extensión no aparece en `chrome://extensions` | Elige la carpeta que **contiene** `manifest.json`, no un nivel superior. |
 | Los cambios no se aplican | Recarga ↻ la extensión en `chrome://extensions`. |
 | Badge siempre vacío | Prueba en una web `https` normal; Plex local o `file://` pueden no exponer tráfico. |
@@ -116,10 +133,11 @@ Sin reproducir nada (o en pausa), revisa **Streams detectados** y **Archivos en 
 ```
 hdfull-downloader/
 ├── manifest.json       MV3: permisos y entradas
-├── background.js       service worker: detección + descargas
+├── background.js       service worker: detección + descargas + YouTube
 ├── content.js          rastreo de <video> (todos los frames)
-├── offscreen.html/js   ensamblaje HLS/DASH → blob
+├── offscreen.html/js   ensamblaje HLS/DASH/MSE → blob
 ├── popup/              interfaz (HTML / CSS / JS)
+├── options/            página de opciones
 ├── icons/              PNG 16 · 48 · 128
 ├── README.md           este archivo
 ├── TODO.md             roadmap

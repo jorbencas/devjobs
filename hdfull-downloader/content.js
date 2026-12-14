@@ -40,7 +40,7 @@
     return best;
   }
 
-  function send() {
+  function send(reason) {
     lastSent = Date.now();
     const v = pickPrimary();
     // null solo si este frame no tiene <video>; el SW decide con scoring
@@ -49,23 +49,26 @@
     chrome.runtime.sendMessage({
       type: "MEDIA_STATE",
       playing,
+      reason: reason || "",
       pageTitle: document.title
     }).catch(() => {});
   }
 
-  function scheduleSend() {
+  function scheduleSend(reason) {
     if (pending) return;
     const wait = Math.max(0, 400 - (Date.now() - lastSent));
     pending = setTimeout(() => {
       pending = null;
-      send();
+      send(reason);
     }, wait);
   }
 
   const events = ["play", "pause", "ended", "emptied", "loadeddata", "seeking", "seeked", "durationchange", "resize"];
   function watch(v) {
-    for (const ev of events) v.addEventListener(ev, scheduleSend, { passive: true });
-    v.addEventListener("timeupdate", scheduleSend, { passive: true });
+    for (const ev of events) {
+      v.addEventListener(ev, () => scheduleSend(ev === "pause" ? "pause" : ""), { passive: true });
+    }
+    v.addEventListener("timeupdate", () => scheduleSend(""), { passive: true });
   }
 
   document.querySelectorAll("video").forEach(watch);

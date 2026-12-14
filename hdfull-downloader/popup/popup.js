@@ -26,6 +26,9 @@ async function init() {
   $("btn-open-downloads").addEventListener("click", () => {
     chrome.downloads.showDefaultFolder();
   });
+  $("btn-options").addEventListener("click", () => {
+    chrome.runtime.openOptionsPage();
+  });
 }
 
 async function loadState() {
@@ -73,6 +76,7 @@ function baseName(url) {
 function render() {
   renderPlaying();
   renderStreams();
+  renderSubs();
   renderFiles();
 }
 
@@ -103,7 +107,7 @@ function renderPlaying() {
   if (playing.duration) meta.push(fmtDur(playing.duration));
   $("playing-meta").textContent = meta.join(" · ");
 
-  const streams = (state.items || []).filter((i) => i.kind === "manifest");
+  const streams = (state.items || []).filter((i) => i.kind === "manifest" || i.kind === "mse");
   let srcText;
   if (playing.isBlob || playing.isMse) {
     srcText = streams.length
@@ -123,7 +127,7 @@ function renderPlaying() {
   } else {
     hint.classList.remove("hidden");
     hint.textContent =
-      "Este vídeo se ensambla en memoria (MSE) y aún no hay manifiesto .m3u8/.mpd. Reproduce unos segundos y pulsa ⟳.";
+      "Este vídeo se ensambla en memoria (MSE) y aún no hay manifiesto ni fragmentos suficientes. Reproduce unos segundos y pulsa ⟳.";
   }
 
   const btn = $("btn-download-playing");
@@ -134,6 +138,7 @@ async function downloadPlaying() {
   const playing = state.playing;
   if (!playing) return;
   const streams = (state.items || []).filter((i) => i.kind === "manifest");
+  const mses = (state.items || []).filter((i) => i.kind === "mse");
   let item;
   if (!playing.isBlob && !playing.isMse && playing.src && /^https?:/.test(playing.src)) {
     item = {
@@ -144,10 +149,10 @@ async function downloadPlaying() {
       size: 0,
       name: ""
     };
-    // si además hay manifiesto, preferimos archivo directo (más simple)
   } else if (streams.length) {
-    // mejor manifiesto: el de mayor tamaño detectado o el primero
     item = streams.slice().sort((a, b) => (b.size || 0) - (a.size || 0))[0];
+  } else if (mses.length) {
+    item = mses.slice().sort((a, b) => (b.segCount || 0) - (a.segCount || 0))[0];
   } else {
     return;
   }
@@ -165,7 +170,7 @@ function extOf(url) {
 }
 
 function renderStreams() {
-  const streams = (state.items || []).filter((i) => i.kind === "manifest");
+  const streams = (state.items || []).filter((i) => i.kind === "manifest" || i.kind === "mse");
   const section = $("streams-section");
   if (!streams.length) {
     section.classList.add("hidden");
@@ -176,7 +181,23 @@ function renderStreams() {
   const ul = $("streams-list");
   ul.innerHTML = "";
   for (const item of streams) {
-    ul.appendChild(rowFor(item, true));
+    ul.appendChild(rowFor(item, item.kind === "mse" ? "mse" : true));
+  }
+}
+
+function renderSubs() {
+  const subs = (state.items || []).filter((i) => i.kind === "subtitle");
+  const section = $("subs-section");
+  if (!subs.length) {
+    section.classList.add("hidden");
+    return;
+  }
+  section.classList.remove("hidden");
+  $("subs-count").textContent = String(subs.length);
+  const ul = $("subs-list");
+  ul.innerHTML = "";
+  for (const item of subs.slice(0, 30)) {
+    ul.appendChild(rowFor(item, "sub"));
   }
 }
 
@@ -202,7 +223,7 @@ function renderFiles() {
   }
 }
 
-function rowFor(item, isStream) {
+function rowFor(item, kind) {
   const li = document.createElement("li");
 
   const info = document.createElement("div");
@@ -216,16 +237,30 @@ function rowFor(item, isStream) {
   const meta = document.createElement("div");
   meta.className = "meta";
   const bits = [];
-  bits.push(isStream ? (item.ext || "stream").toUpperCase() : (item.ext || item.contentType || "archivo"));
+  if (kind === "mse") {
+    bits.push(`MSE · ${item.segCount || "?"} frag.`);
+  } else if (kind === "sub") {
+    bits.push((item.ext || "vtt").toUpperCase());
+  } else if (kind === true || kind === "stream") {
+    bits.push((item.ext || "stream").toUpperCase());
+  } else {
+    bits.push(item.ext || item.contentType || "archivo");
+  }
   if (item.size) bits.push(fmtSize(item.size));
   meta.textContent = bits.join(" · ");
 
   info.appendChild(name);
   info.appendChild(meta);
 
+  const isStream = kind === true || kind === "mse";
   const badge = document.createElement("span");
-  badge.className = `badge ${isStream ? "stream" : item.kind === "segment" ? "seg" : "file"}`;
-  badge.textContent = isStream ? "stream" : item.kind === "segment" ? "seg" : "archivo";
+  const badgeCls = kind === "mse" ? "stream" : kind === "sub" ? "seg" : isStream ? "stream" : item.kind === "segment" ? "seg" : "file";
+  badge.className = `badge ${badgeCls}`;
+  badge.textContent =
+    kind === "mse" ? "mse" :
+    kind === "sub" ? "sub" :
+    isStream ? "stream" :
+    item.kind === "segment" ? "seg" : "archivo";
 
   const btn = document.createElement("button");
   btn.className = "btn small";
@@ -248,6 +283,7 @@ async function runDownload(item) {
     res = await chrome.runtime.sendMessage({
       type: "DOWNLOAD",
       item,
+      tabId: activeTabId,
       pageTitle: state.pageTitle || $("page-title").textContent || ""
     });
   } catch (e) {
