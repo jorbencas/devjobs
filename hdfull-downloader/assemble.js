@@ -1,6 +1,8 @@
-/* PlayCapture — documento offscreen
- * Ensambla streams HLS (.m3u8) y DASH (.mpd) en un blob descargable.
- * MV3 no permite URL.createObjectURL en el service worker; aquí sí.
+/* PlayCapture — ensamblaje HLS / DASH / MSE → blob descargable
+ * Compartido por:
+ *  - Chrome: documento offscreen (offscreen.html, marca __PC_ENGINE__)
+ *  - Firefox: scripts del event page (manifest.firefox.json)
+ * Solo registra listener de mensajes si es el contexto motor (offscreen).
  */
 
 const liveBlobs = new Map(); // blobUrl -> blob
@@ -508,41 +510,42 @@ async function assembleMse(job) {
   };
 }
 
-// ───────────────────────── mensajes ─────────────────────────
+// ───────────────────────── mensajes (solo contexto motor / offscreen) ─────────────────────────
 
-chrome.runtime.onMessage.addListener((msg, sender, respond) => {
-  if (msg.target !== "offscreen") return false;
+globalThis.assembleHls = assembleHls;
+globalThis.assembleDash = assembleDash;
+globalThis.assembleMse = assembleMse;
+globalThis.playCaptureRevoke = function revokeBlob(url) {
+  const blob = liveBlobs.get(url);
+  if (blob) {
+    URL.revokeObjectURL(url);
+    liveBlobs.delete(url);
+  }
+};
 
-  if (msg.type === "REVOKE") {
-    const blob = liveBlobs.get(msg.url);
-    if (blob) {
-      URL.revokeObjectURL(msg.url);
-      liveBlobs.delete(msg.url);
+if (globalThis.__PC_ENGINE__) {
+  chrome.runtime.onMessage.addListener((msg, sender, respond) => {
+    if (msg.target !== "offscreen") return false;
+
+    if (msg.type === "REVOKE") {
+      globalThis.playCaptureRevoke(msg.url);
+      respond({ ok: true });
+      return false;
     }
-    respond({ ok: true });
+
+    const runners = {
+      HLS_ASSEMBLE: assembleHls,
+      DASH_ASSEMBLE: assembleDash,
+      MSE_ASSEMBLE: assembleMse
+    };
+    const run = runners[msg.type];
+    if (run) {
+      run(msg).then(respond).catch((e) => {
+        respond({ ok: false, error: String((e && e.message) || e) });
+      });
+      return true;
+    }
+
     return false;
-  }
-
-  if (msg.type === "HLS_ASSEMBLE") {
-    assembleHls(msg).then(respond).catch((e) => {
-      respond({ ok: false, error: String((e && e.message) || e) });
-    });
-    return true;
-  }
-
-  if (msg.type === "DASH_ASSEMBLE") {
-    assembleDash(msg).then(respond).catch((e) => {
-      respond({ ok: false, error: String((e && e.message) || e) });
-    });
-    return true;
-  }
-
-  if (msg.type === "MSE_ASSEMBLE") {
-    assembleMse(msg).then(respond).catch((e) => {
-      respond({ ok: false, error: String((e && e.message) || e) });
-    });
-    return true;
-  }
-
-  return false;
-});
+  });
+}

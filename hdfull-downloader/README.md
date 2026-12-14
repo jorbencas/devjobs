@@ -8,10 +8,10 @@ Extensión de navegador (Chrome/Edge, Manifest V3) que detecta **el vídeo que s
 
 ### Requisitos
 
-- Google Chrome 116+ o Microsoft Edge (Chromium) 116+.
+- **Chrome/Edge** 116+ o **Firefox** 115+ (MV3).
 - No hace falta Python, Docker ni cuenta de ningún sitio.
 
-### Pasos
+### Chrome / Edge (modo desarrollador)
 
 1. Localiza la carpeta `hdfull-downloader/` (la que contiene `manifest.json`).
 2. Abre `chrome://extensions` (Edge: `edge://extensions`).
@@ -21,6 +21,27 @@ Extensión de navegador (Chrome/Edge, Manifest V3) que detecta **el vídeo que s
 6. *(Opcional)* Fija el icono en la barra de herramientas para acceso rápido.
 
 > Al modificar el código, recarga ↻ la extensión desde `chrome://extensions`.
+
+### Firefox (complemento temporal)
+
+Firefox exige otro `manifest.json` (sin permiso `offscreen`, con `scripts` en background e ID de Gecko). No edites el de Chrome: usa una **copia**.
+
+```bash
+# desde la raíz del repo (WSL o terminal)
+rm -rf /tmp/playcapture-ff
+mkdir -p /tmp/playcapture-ff
+cp -r hdfull-downloader/. /tmp/playcapture-ff/
+cp /tmp/playcapture-ff/manifest.firefox.json /tmp/playcapture-ff/manifest.json
+```
+
+1. Abre `about:debugging#/runtime/this-firefox`.
+2. Pulsa **Cargar complemento temporal…**.
+3. Selecciona `/tmp/playcapture-ff/manifest.json`.
+4. Fija el icono en la barra si quieres.
+
+> El complemento temporal se elimina al cerrar Firefox. Para desarrollo diario, repite el `cp` y recarga desde `about:debugging`.
+
+**En Firefox**, el ensamblaje de streams HLS/DASH/MSE se hace en el *event page* (o en una pestaña oculta de respaldo), ya que no existe `chrome.offscreen`.
 
 ---
 
@@ -92,7 +113,7 @@ Los ajustes se guardan en `chrome.storage.sync` (se sincronizan con tu perfil de
 1. **Detección de red** — `chrome.webRequest` clasifica cada petición de la pestaña por extensión (`.m3u8`, `.mpd`, `.mp4`, `.vtt`, `.ts`…) o, si no la tiene, por `Content-Type` y `Content-Length`. Los chunks MSE/YouTube se agrupan por `itag`/id. El estado se guarda en `chrome.storage.session` por pestaña y se limpia al navegar o cerrarla.
 2. **Vídeo en reproducción** — `content.js` rastrea los `<video>` (todos los frames) y envía al *service worker* cuál reproduce, su tamaño en píxeles y el motivo de pausa.
 3. **Descarga directa** — `chrome.downloads.download(url)`: el navegador usa sus cookies de ese dominio; el nombre aplica prefijo y subcarpeta de Opciones.
-4. **Descarga de streams** — el *service worker* MV3 no puede crear `URL.createObjectURL`, así que un documento **offscreen** ensambla el stream en un `Blob` y lo pasa a `chrome.downloads`:
+4. **Descarga de streams** — el *service worker* MV3 de Chrome no puede crear `URL.createObjectURL`, así que un documento **offscreen** ensambla el stream en un `Blob` y lo pasa a `chrome.downloads`. En **Firefox** (sin `offscreen`) se usa el *event page* con `assemble.js`, o una pestaña oculta de respaldo:
    - **HLS**: mejor variante del master → segmentos (`#EXT-X-MAP`, `#EXT-X-BYTERANGE`, AES-128, discontinuidades) → TS o fMP4.
    - **DASH**: `SegmentList`, `SegmentTemplate` (`$Number$`, `$Time$`, `SegmentTimeline`, `presentationTimeOffset`) o archivo único.
    - **MSE**: fragmentos ordenados por rango `bytes=` → concatenado.
@@ -108,7 +129,7 @@ Los ajustes se guardan en `chrome.storage.sync` (se sincronizan con tu perfil de
 | **Directos en vivo** | HLS sin `#EXT-X-ENDLIST` y DASH `type=dynamic`: solo lo ya disponible, no captura continua. |
 | **Cifrado HLS** | Solo AES-128; `SAMPLE-AES` y métodos propietarios → error. |
 | **Pistas** | Un solo flujo de vídeo; no combina audio separado. |
-| **Navegadores** | Solo Chromium (Chrome/Edge). Firefox y Safari no probados. |
+| **Navegadores** | Chrome/Edge y Firefox 115+ (con `manifest.firefox.json`). Safari no soportado. |
 | **Alcance** | Detecta y descarga; no reproduce, no quita anuncios. |
 
 ---
@@ -132,16 +153,18 @@ Los ajustes se guardan en `chrome.storage.sync` (se sincronizan con tu perfil de
 
 ```
 hdfull-downloader/
-├── manifest.json       MV3: permisos y entradas
-├── background.js       service worker: detección + descargas + YouTube
-├── content.js          rastreo de <video> (todos los frames)
-├── offscreen.html/js   ensamblaje HLS/DASH/MSE → blob
-├── popup/              interfaz (HTML / CSS / JS)
-├── options/            página de opciones
-├── icons/              PNG 16 · 48 · 128
-├── README.md           este archivo
-├── TODO.md             roadmap
-└── LICENSE             MIT
+├── manifest.json           Chrome/Edge MV3 (service worker + offscreen)
+├── manifest.firefox.json   Firefox MV3 (scripts + gecko id; copiar a manifest.json)
+├── background.js           service worker / event page: detección + descargas
+├── content.js              rastreo de <video> (todos los frames)
+├── assemble.js             ensamblaje HLS/DASH/MSE → blob (compartido)
+├── offscreen.html          motor de blobs (Chrome offscreen / pestaña FF)
+├── popup/                  interfaz (HTML / CSS / JS)
+├── options/                página de opciones
+├── icons/                  PNG 16 · 48 · 128
+├── README.md               este archivo
+├── TODO.md                 roadmap
+└── LICENSE                 MIT
 ```
 
 ---

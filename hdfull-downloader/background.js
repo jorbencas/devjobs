@@ -484,10 +484,10 @@ async function startDownload(item, pageTitle, tabId) {
   if (item.kind === "manifest") {
     const ext = (item.ext || extFromUrl(item.url) || "").toLowerCase();
     if (ext === "m3u8" || /m3u8/i.test(item.url)) {
-      return await downloadViaOffscreen({ type: "HLS_ASSEMBLE", url: item.url, filename });
+      return await downloadViaAssembler({ type: "HLS_ASSEMBLE", url: item.url, filename });
     }
     if (ext === "mpd" || /\.mpd/i.test(item.url)) {
-      return await downloadViaOffscreen({ type: "DASH_ASSEMBLE", url: item.url, filename });
+      return await downloadViaAssembler({ type: "DASH_ASSEMBLE", url: item.url, filename });
     }
     throw new Error("Tipo de manifiesto no soportado");
   }
@@ -500,7 +500,7 @@ async function startDownload(item, pageTitle, tabId) {
     if (!group || !group.segs || !group.segs.length) {
       throw new Error("Grupo MSE expirado; vuelve a reproducir unos segundos");
     }
-    return await downloadViaOffscreen({
+    return await downloadViaAssembler({
       type: "MSE_ASSEMBLE",
       segs: group.segs,
       filename
@@ -510,12 +510,38 @@ async function startDownload(item, pageTitle, tabId) {
   throw new Error("Este elemento es un fragmento; descarga el manifiesto o el archivo completo");
 }
 
+// ───────────────────────── ensamblaje multi-navegador ─────────────────────────
+
+function canDirectAssemble() {
+  return (
+    typeof globalThis.assembleHls === "function" &&
+    typeof URL !== "undefined" &&
+    typeof URL.createObjectURL === "function"
+  );
+}
+
+async function runAssembleDirect(job) {
+  const map = {
+    HLS_ASSEMBLE: globalThis.assembleHls,
+    DASH_ASSEMBLE: globalThis.assembleDash,
+    MSE_ASSEMBLE: globalThis.assembleMse
+  };
+  const fn = map[job.type];
+  if (!fn) throw new Error(`Ensamblador no disponible: ${job.type}`);
+  return fn(job);
+}
+
 async function ensureOffscreen() {
+  if (!chrome.offscreen || typeof chrome.offscreen.createDocument !== "function") {
+    throw new Error("chrome.offscreen no disponible");
+  }
   try {
-    const contexts = await chrome.runtime.getContexts({
-      contextTypes: ["OFFSCREEN_DOCUMENT"]
-    });
-    if (contexts.length > 0) return;
+    if (typeof chrome.runtime.getContexts === "function") {
+      const contexts = await chrome.runtime.getContexts({
+        contextTypes: ["OFFSCREEN_DOCUMENT"]
+      });
+      if (contexts.length > 0) return;
+    }
     await chrome.offscreen.createDocument({
       url: "offscreen.html",
       reasons: ["BLOBS"],
@@ -528,9 +554,82 @@ async function ensureOffscreen() {
   }
 }
 
-async function downloadViaOffscreen(job) {
-  await ensureOffscreen();
-  const res = await chrome.runtime.sendMessage({ target: "offscreen", ...job });
+async function waitForExtensionPage(url, timeoutMs = 8000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const hits = await chrome.tabs.query({ url });
+    if (hits.length) {
+      const tab = hits[0];
+      if (tab.status === "complete") return tab;
+    }
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  throw new Error("El motor de ensamblaje no cargó a tiempo");
+}
+
+async function sendToEngineTab(job) {
+  const url = chrome.runtime.getURL("offscreen.html");
+  let created = false;
+  let tab = null;
+  try {
+    const hits = await chrome.tabs.query({ url });
+    tab = hits[0] || null;
+    if (!tab) {
+      tab = await chrome.tabs.create({ url, active: false });
+      created = true;
+    }
+    tab = await waitForExtensionPage(url);
+    const res = await chrome.runtime.sendMessage({ target: "offscreen", ...job });
+    if (!res || !res.ok) {
+      throw new Error((res && res.error) || "Fallo al ensamblar el stream (motor)");
+    }
+    return res;
+  } finally {
+    if (created && tab && tab.id != null) {
+      try {
+        await chrome.tabs.remove(tab.id);
+      } catch (e) { /* ya cerrada */ }
+    }
+  }
+}
+
+async function runAssembly(job) {
+  // 1) Directo: Firefox event page con assemble.js (createObjectURL OK)
+  if (canDirectAssemble()) {
+    try {
+      return await runAssembleDirect(job);
+    } catch (e) {
+      console.warn("PlayCapture: ensamblaje directo falló, pruebo offscreen/pestaña", e);
+    }
+  }
+  // 2) Chrome: documento offscreen
+  if (chrome.offscreen) {
+    try {
+      await ensureOffscreen();
+      const res = await chrome.runtime.sendMessage({ target: "offscreen", ...job });
+      if (res && res.ok) return res;
+      if (res && res.error) throw new Error(res.error);
+    } catch (e) {
+      if (!/no disponible|Receiving end does not exist/i.test(String(e && e.message))) {
+        // sigue a la pestaña motor
+      }
+    }
+  }
+  // 3) Firefox sin offscreen: pestaña oculta con offscreen.html
+  return sendToEngineTab(job);
+}
+
+function revokeAssembled(res) {
+  if (!res || !res.blobUrl) return;
+  if (typeof globalThis.playCaptureRevoke === "function") {
+    globalThis.playCaptureRevoke(res.blobUrl);
+    return;
+  }
+  chrome.runtime.sendMessage({ target: "offscreen", type: "REVOKE", url: res.blobUrl }).catch(() => {});
+}
+
+async function downloadViaAssembler(job) {
+  const res = await runAssembly(job);
   if (!res || !res.ok) {
     throw new Error((res && res.error) || "Fallo al ensamblar el stream");
   }
@@ -544,7 +643,7 @@ async function downloadViaOffscreen(job) {
     const st = delta.state.current;
     if (st === "complete" || st === "interrupted") {
       chrome.downloads.onChanged.removeListener(listener);
-      chrome.runtime.sendMessage({ target: "offscreen", type: "REVOKE", url: res.blobUrl }).catch(() => {});
+      revokeAssembled(res);
     }
   };
   chrome.downloads.onChanged.addListener(listener);

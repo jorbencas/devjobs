@@ -2,9 +2,13 @@
 <html lang="es">
 <head>
   <meta charset="utf-8" />
-  <title>PlayCapture offscreen</title>
+  <title>PlayCapture motor</title>
 </head>
 <body>
-  <script src="offscreen.js"></script>
+  <script>
+    // Marca de contexto motor: ensambla blobs y atiende mensajes
+    globalThis.__PC_ENGINE__ = true;
+  </script>
+  <script src="assemble.js"></script>
 </body>
 </html>

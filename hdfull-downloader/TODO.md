@@ -10,13 +10,13 @@
 - [x] Opciones: prefijo de nombre, subcarpeta, auto-descarga al pausar
 - [x] YouTube/MSE: agrupar `videoplayback` (init + fragmentos) y ensamblar
 - [x] Subtítulos `.vtt`/`.srt`: detección + descarga
+- [x] Firefox 115+: `manifest.firefox.json`, ensamblaje sin `offscreen`
 
 ## Siguiente
-- [ ] Firefox (MV2 o `webRequest` + `browser.downloads`; sin `chrome.offscreen`)
 - [ ] HLS: cue sheets / ffmpeg opcional para discontinuidades en fMP4
 - [ ] YouTube: calidad/itag elegible en el popup
 - [ ] Pistas de audio separadas en DASH (mux opicional)
-- [ ] Tests manuales: Dailymotion, Vimeo, JW/Video.js, Plex, Kodi web, YouTube
+- [ ] Tests manuales: Chrome, Firefox, Dailymotion, Vimeo, JW/Video.js, Plex, YouTube
 
 ## Fuera de alcance
 - DRM (Widevine/FairPlay/PlayReady)
