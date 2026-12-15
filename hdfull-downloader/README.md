@@ -58,7 +58,7 @@ cp /tmp/playcapture-ff/manifest.firefox.json /tmp/playcapture-ff/manifest.json
 
 #### Streams HLS/DASH (Vimeo, deportes, cine…)
 
-Reproduce **3–5 segundos** para que se solicite el manifiesto (`.m3u8`/`.mpd`). Si el vídeo se ensambla en memoria (MSE), la tarjeta principal mostrará `stream detectado: …`. El botón **Descargar este vídeo** ensambla entonces todos los segmentos (mejor calidad del master) en un único archivo. El modo usado aparece en el estado: p. ej. `hls (84 segmentos, 1920×1080)`.
+Reproduce **3–5 segundos** para que se solicite el manifiesto (`.m3u8`/`.mpd`). Si el vídeo se ensambla en memoria (MSE), la tarjeta principal mostrará `stream detectado: …`. El botón **Descargar este vídeo** ensambla entonces todos los segmentos en un único archivo. Usa el desplegable **Calidad** para elegir altura (p. ej. 720p); **Automática (mejor)** toma la más alta del master. El modo usado aparece en el estado: p. ej. `hls (84 segmentos, 1920×1080)`.
 
 #### YouTube y otros MSE sin manifiesto
 
@@ -91,12 +91,19 @@ Los ajustes se guardan en `chrome.storage.sync` (se sincronizan con tu perfil de
 | Zona | Función |
 |---|---|
 | Cabecera + ⟳ | Título de la pestaña; **⟳** recarga el estado detectado. |
-| **▶ Reproduciendo** | Vídeo actual (resolución, duración, URL). Botón **Descargar este vídeo**. |
+| **▶ Reproduciendo** | Vídeo actual. Desplegable **Calidad**, **♪** extrae solo audio → MP3, **✎** renombrar, **Descargar este vídeo**. |
 | **Streams detectados** | Manifiestos `.m3u8`/`.mpd` y grupos **mse**; **Descargar** ensambla. |
 | **Subtítulos** | `.vtt`/`.srt` detectados; descarga directa. |
 | **Archivos en la página** | MP4/WebM/audio ≥ 5 MB; **Descargar** va directo a la URL con cookies del sitio. |
 | Barra de estado | Progreso (verde) o error (rojo) de la descarga en curso. |
 | Pie | **Abrir carpeta de descargas** · **Opciones**. |
+
+#### Menú contextual (clic derecho)
+
+| Acción | Efecto |
+|---|---|
+| **PlayCapture: descargar vídeo** | Descarga el medio de la pestaña (o la URL bajo el cursor si es `.mp4`/`.m3u8`/…). |
+| **PlayCapture: extraer audio MP3** | Igual, pero solo audio → `.mp3`. |
 
 #### Badge del icono
 
@@ -113,11 +120,12 @@ Los ajustes se guardan en `chrome.storage.sync` (se sincronizan con tu perfil de
 1. **Detección de red** — `chrome.webRequest` clasifica cada petición de la pestaña por extensión (`.m3u8`, `.mpd`, `.mp4`, `.vtt`, `.ts`…) o, si no la tiene, por `Content-Type` y `Content-Length`. Los chunks MSE/YouTube se agrupan por `itag`/id. El estado se guarda en `chrome.storage.session` por pestaña y se limpia al navegar o cerrarla.
 2. **Vídeo en reproducción** — `content.js` rastrea los `<video>` (todos los frames) y envía al *service worker* cuál reproduce, su tamaño en píxeles y el motivo de pausa.
 3. **Descarga directa** — `chrome.downloads.download(url)`: el navegador usa sus cookies de ese dominio; el nombre aplica prefijo y subcarpeta de Opciones.
-4. **Descarga de streams** — el *service worker* MV3 de Chrome no puede crear `URL.createObjectURL`, así que un documento **offscreen** ensambla el stream en un `Blob` y lo pasa a `chrome.downloads`. En **Firefox** (sin `offscreen`) se usa el *event page* con `assemble.js`, o una pestaña oculta de respaldo:
-   - **HLS**: mejor variante del master → segmentos (`#EXT-X-MAP`, `#EXT-X-BYTERANGE`, AES-128, discontinuidades) → TS o fMP4.
-   - **DASH**: `SegmentList`, `SegmentTemplate` (`$Number$`, `$Time$`, `SegmentTimeline`, `presentationTimeOffset`) o archivo único.
-   - **MSE**: fragmentos ordenados por rango `bytes=` → concatenado.
-   - Al terminar se revoca el blob para liberar memoria.
+4. **Descarga de streams** — el *service worker* MV3 de Chrome no puede crear `URL.createObjectURL`, así que un documento **offscreen** ensambla el stream en un `Blob` y lo pasa a `chrome.downloads`. Antes de enviar el trabajo se hace un **PING** al motor (evita el error *Receiving end does not exist*) con reintentos. En **Firefox** (sin `offscreen`) se usa el *event page* con `assemble.js`, o una pestaña oculta de respaldo:
+   - **HLS**: variante del master según **Calidad** (o la más alta con audio) → segmentos (`#EXT-X-MAP`, `#EXT-X-BYTERANGE`, AES-128, discontinuidades) → TS o fMP4. Si la variante no incluye audio y hay `#EXT-X-MEDIA:TYPE=AUDIO`, se descarga la pista de audio y se **muxea**.
+   - **DASH**: se eligen **mejor vídeo** (≤ altura elegida) **+ mejor audio** (adaptationSets distintos) y se **muxean**.
+   - **MSE**: fragmentos ordenados por rango `bytes=`. Si hay grupo de audio relacionado (mismo `id` en YouTube), se **muxea**.
+   - **Mux**: un solo MP4 con ffmpeg.wasm. **Por defecto re-encode a Telegram** (`libx264` CRF 21 + `aac` 160k, yuv420p, `+faststart`) aunque tarde más. Fallback `-c copy` solo si el encoder no está en el core; si falla del todo, pistas por separado.
+   - Al terminar se revocan los blobs para liberar memoria.
 
 ---
 
@@ -128,7 +136,7 @@ Los ajustes se guardan en `chrome.storage.sync` (se sincronizan con tu perfil de
 | **DRM** | Widevine / FairPlay / PlayReady no soportados (imposible para cualquier extensión). |
 | **Directos en vivo** | HLS sin `#EXT-X-ENDLIST` y DASH `type=dynamic`: solo lo ya disponible, no captura continua. |
 | **Cifrado HLS** | Solo AES-128; `SAMPLE-AES` y métodos propietarios → error. |
-| **Pistas** | Un solo flujo de vídeo; no combina audio separado. |
+| **Pistas** | Si el audio va separado (DASH/HLS/MSE), se mezcla en el **mismo MP4**. **Re-encode H.264+AAC** (Telegram-ready) por defecto; fallback copy. Si falla, 2 archivos. |
 | **Navegadores** | Chrome/Edge y Firefox 115+ (con `manifest.firefox.json`). Safari no soportado. |
 | **Alcance** | Detecta y descarga; no reproduce, no quita anuncios. |
 
@@ -139,8 +147,13 @@ Los ajustes se guardan en `chrome.storage.sync` (se sincronizan con tu perfil de
 | Síntoma | Qué probar |
 |---|---|
 | *No se está reproduciendo ningún vídeo* | Dale a ▶ y espera 2 s; pulsa ⟳. |
+| *Nombre raro en la descarga* | Por defecto usa el **título de la pestaña** (lo del popup). Puedes cambiar prefijo/subcarpeta en Opciones. |
 | *Descargar este vídeo* desactivado con *stream en memoria* | Reproduce 5–10 s y pulsa ⟳ (suelen faltar fragmentos o manifiesto). |
 | *HTTP 403/404 al obtener…* | Enlace firmado caducado: vuelve a reproducir y descarga enseguida. |
+| *Could not establish connection…* | Recarga ↻ la extensión y comprueba **v1.4.5+** en el popup. El motor se carga con `engine-init.js` (el CSP de MV3 bloquea scripts inline). |
+| *El botón no hace nada / error parpadea* | Recarga la pestaña **F5** y la extensión ↻. En v1.4.5 el polling ya no borra el estado de descarga; si sigue, mira la consola del SW (`chrome://extensions` → Service Worker). |
+| *Sin representaciones en el MPD* | Reproduce 3–5 s, pulsa ⟳; prueba otro stream de la lista. El parser busca Representation en cualquier anidado/periodo. |
+| *mux ffmpeg.wasm falló* | Primera carga del core (~31 MB) puede tardar; si `libx264` falla, reintenta (hay fallback a `-c copy`). Si sigue, 2 archivos por separado. |
 | *Demasiados segmentos fallidos* | CDN inestable o URLs de corta vida; reintenta. |
 | *Grupo MSE expirado* | Vuelve a reproducir unos segundos y descarga de nuevo. |
 | La extensión no aparece en `chrome://extensions` | Elige la carpeta que **contiene** `manifest.json`, no un nivel superior. |
@@ -157,7 +170,10 @@ hdfull-downloader/
 ├── manifest.firefox.json   Firefox MV3 (scripts + gecko id; copiar a manifest.json)
 ├── background.js           service worker / event page: detección + descargas
 ├── content.js              rastreo de <video> (todos los frames)
-├── assemble.js             ensamblaje HLS/DASH/MSE → blob (compartido)
+├── assemble.js             ensamblaje HLS/DASH/MSE → blob + mux ffmpeg.wasm
+├── engine-init.js          marca __PC_ENGINE__ (CSP MV3 prohíbe inline)
+├── ffmpeg/                 ffmpeg.wasm core (ESM, local; ~31 MB)
+├── lib/ffmpeg/             wrapper @ffmpeg/ffmpeg (ESM)
 ├── offscreen.html          motor de blobs (Chrome offscreen / pestaña FF)
 ├── popup/                  interfaz (HTML / CSS / JS)
 ├── options/                página de opciones
@@ -166,6 +182,8 @@ hdfull-downloader/
 ├── TODO.md                 roadmap
 └── LICENSE                 MIT
 ```
+
+> **Licencia del core**: `ffmpeg/` incluye FFmpeg compilado a WebAssembly (GPL-2.0-or-later, ver `ffmpeg/package.json`). El resto de la extensión es MIT (`LICENSE`).
 
 ---
 

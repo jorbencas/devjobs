@@ -1,13 +1,14 @@
 {
   "manifest_version": 3,
   "name": "PlayCapture",
-  "version": "1.1.0",
+  "version": "1.4.6",
   "description": "Detecta el vídeo que se está reproduciendo en cualquier web y descárgalo con un clic en tu carpeta de descargas.",
   "permissions": [
     "webRequest",
     "downloads",
     "storage",
-    "tabs"
+    "tabs",
+    "contextMenus"
   ],
   "host_permissions": ["<all_urls>"],
   "background": {
