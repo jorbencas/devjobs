@@ -621,13 +621,9 @@ AULA DOWNLOADER:
   al_logs          Ver logs
   al_down          Parar contenedor
 
-HDFULL DOWNLOADER:
-  hd_run           Descargar película (con noVNC, --service-ports)
-  hd_clear         Borrar perfil del navegador y descargar (con noVNC, --service-ports)
-  hd_menu          Menú interactivo
-  hd_build         Construir imagen sin caché
-  hd_logs          Ver logs
-  hd_down          Parar stack
+PLAYCAPTURE (repo aparte — sin aliases Docker):
+  Extensión de navegador MV3 → https://github.com/jorbencas/playcapture
+  (antes hdfull-downloader con Docker+noVNC; ya no vive en devjobs)
 
 KICK.COM:
   kick_dl <url>    Descargar vídeo de Kick.com
