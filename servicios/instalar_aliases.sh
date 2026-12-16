@@ -82,14 +82,6 @@ alias tg_manual_logs='docker compose -f $DEVJOBS/downloader_telegram/docker-comp
 alias tg_manual_stop='docker compose -f $DEVJOBS/downloader_telegram/docker-compose.yml stop telegram'
 alias tg_down='docker compose -f $DEVJOBS/downloader_telegram/docker-compose.yml down'
 
-# ---------- hdfull-downloader (1 instancia, --rm) ----------
-alias hd_run='docker compose -f $DEVJOBS/hdfull-downloader/docker-compose.yml run --rm --service-ports hdfull_downloader'
-alias hd_clear='docker compose -f $DEVJOBS/hdfull-downloader/docker-compose.yml run --rm --service-ports hdfull_downloader --clear-profile'
-alias hd_menu='bash $DEVJOBS/hdfull-downloader/menu.sh'
-alias hd_build='docker compose -f $DEVJOBS/hdfull-downloader/docker-compose.yml build --no-cache'
-alias hd_logs='docker compose -f $DEVJOBS/hdfull-downloader/docker-compose.yml logs -f -t --tail=50'
-alias hd_down='docker compose -f $DEVJOBS/hdfull-downloader/docker-compose.yml down'
-
 # ---------- aula-downloader (1 instancia, --rm) ----------
 alias al_run='docker compose -f $DEVJOBS/aula-downloader/docker-compose.yml run --rm aula_downloader python3 /app/aula_downloader_funciona.py'
 alias al_menu='docker compose -f $DEVJOBS/aula-downloader/docker-compose.yml run --rm aula_downloader'

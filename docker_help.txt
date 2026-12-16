@@ -9,7 +9,7 @@
   3. PROYECTOS — cada uno con sus alias (ejecutar / LOGS / parar / etc.)
         3A. pdfmanager             3E. TwitchRecorder
         3B. downloader_telegram    3F. ffmpeg-yt-dlp
-        3C. hdfull-downloader      3G. yt-to-telegram
+        3C. (playcapture — fuera)  3G. yt-to-telegram
         3D. aula-downloader        3H. kick_download (Kick.com)
   4. PIPELINE: directo sendo sama → Telegram (plogs, pipe_*)  [une 3 proyectos]
 
@@ -211,17 +211,10 @@ los destinos, borra el comprimido y la grabación original de grabaciones/.
     tg_down       Parar todo (daemon + manual)
 
 ------------------------------------------------------------------------------
-3C. HDFULL-DOWNLOADER  (1 instancia, --rm)
+3C. PLAYCAPTURE  (repo aparte — ya no está en devjobs)
 ------------------------------------------------------------------------------
-Qué hace: descargador de películas de HDFull con Docker + noVNC. Requiere
-credenciales en un `.env`.
-
-  hd_run "URL"    Descargar película
-  hd_clear "URL"  Descargar borrando el perfil
-  hd_menu         Abrir menú
-  hd_build        Rebuild (--no-cache) — SOLO una vez
-  hd_logs         Ver logs
-  hd_down         Parar
+Extensión de navegador MV3 (antes hdfull-downloader / Docker+noVNC).
+Repo: https://github.com/jorbencas/playcapture
 
 ------------------------------------------------------------------------------
 3D. AULA-DOWNLOADER  (1 instancia, --rm)

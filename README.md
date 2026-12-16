@@ -44,7 +44,7 @@ Suite auto-hospedada de **automatización con Docker**: grabación de directos, 
 | 3 | `downloader_telegram/` | Descargador masivo + CLI consolidada + uploader | [📖](https://blog-jorbencas.vercel.app/proyectos/telegram-ultimate-toolbox) | [README](downloader_telegram/README.md) |
 | 4 | `yt-to-telegram/` | Pipeline YouTube → Telegram (160 canales) | [📖](https://blog-jorbencas.vercel.app/proyectos/devjobs-automation-suite) | [README](yt-to-telegram/README.md) |
 | 5 | `pdfmanager/` | Gestor de PDFs: desbloquear, unir, dividir | [📖](https://blog-jorbencas.vercel.app/proyectos/pdf-ninja-master) | [README](pdfmanager/README.md) |
-| 5 | `hdfull-downloader/` | Descargador de películas HDFull con noVNC | — | [README](hdfull-downloader/README.md) |
+| — | **[playcapture](https://github.com/jorbencas/playcapture)** | Extensión MV3: descarga el vídeo en reproducción (HLS/DASH/MSE) — *migrado fuera de devjobs* | — | [README](https://github.com/jorbencas/playcapture) |
 | 6 | `aula-downloader/` | Descargador de vídeos Moodle/Vimeo | — | [README](aula-downloader/README.md) |
 | 7 | `scripts/kick_download.py` | Descargador de vídeos Kick.com (API + ffmpeg) | — | [docker_help.txt](docker_help.txt#3i) |
 | 8 | `scripts/discord_monitor.py` | Bot Discord: graba streams automáticamente con OBS | — | [docker_help.txt](docker_help.txt#3j) |
@@ -333,9 +333,8 @@ Cada herramienta tiene su propio `docker-compose.yml`. Estos son **todos** los s
 | `yt-upload` | `yt-upload` | yt-to-telegram (test) | `docker compose -f yt-to-telegram/docker-compose.yml run --rm yt-upload` |
 | `pdfmanager` | `pdfmanager` | pdfmanager | `docker compose -f pdfmanager/docker-compose.yml run --rm pdfmanager` |
 | `aula-downloader` | `aula_downloader` | aula-downloader | `docker compose -f aula-downloader/docker-compose.yml run --rm aula_downloader` |
-| `hdfull-downloader` | `hdfull_downloader` | hdfull-downloader | `docker compose -f hdfull-downloader/docker-compose.yml run --rm hdfull_downloader` |
 
-> Los daemons (`twitchrecorder-sendo`, `ffmpeg_monitor-sendo`, `telegram-uploader-sendo`, `yt-to-telegram`) usan `up -d` y tienen `restart: unless-stopped`. Las herramientas interactivas (`pdfmanager`, `aula-downloader`, `hdfull-downloader`, `yt_ffmpeg_downloader`, pruebas de yt) se ejecutan con `run --rm` (se autodestruyen al salir).
+> Los daemons (`twitchrecorder-sendo`, `ffmpeg_monitor-sendo`, `telegram-uploader-sendo`, `yt-to-telegram`) usan `up -d` y tienen `restart: unless-stopped`. Las herramientas interactivas (`pdfmanager`, `aula-downloader`, `yt_ffmpeg_downloader`, pruebas de yt) se ejecutan con `run --rm` (se autodestruyen al salir).
 >
 > `telegram-downloader` (CLI) se levanta con `up -d telegram` (queda vivo con `tail -f /dev/null`) y se entra con `tg_menu`.
 
@@ -357,7 +356,7 @@ docker compose -f <herramienta>/docker-compose.yml ps              # estado
 docker compose -f <herramienta>/docker-compose.yml down            # parar y eliminar
 ```
 
-> Algunas herramientas necesitan variables en su `.env` antes de arrancar (p. ej. `yt-to-telegram` → `BOT_TOKEN`; `hdfull-downloader` → `HDFULL_USER`/`HDFULL_PASS`; `aula-downloader` → `AULA_USER`/`AULA_PASS`).
+> Algunas herramientas necesitan variables en su `.env` antes de arrancar (p. ej. `yt-to-telegram` → `BOT_TOKEN`; `aula-downloader` → `AULA_USER`/`AULA_PASS`).
 
 ---
 
