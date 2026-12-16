@@ -15,7 +15,7 @@
 [![Project Gen](https://img.shields.io/badge/Project%20Generator-AI-8B5CF6?style=flat-square&logo=github-actions&logoColor=white)](#project-generator)
 [![Blog](https://img.shields.io/badge/Blog-jorbencas-orange?style=flat-square&logo=vercel&logoColor=white)](https://blog-jorbencas.vercel.app)
 
-Suite auto-hospedada de **automatización con Docker**: grabación de directos, conversión de vídeo, subida a Telegram, descarga de cursos, gestión de PDFs, **generador de proyectos con IA** — listas para desplegar y olvidar.
+Suite auto-hospedada de **automatización con Docker**: grabación de directos, conversión de vídeo, subida a Telegram, descarga de cursos, gestión de PDFs — listas para desplegar y olvidar. (El generador de proyectos con IA y la extensión **PlayCapture** viven en repos aparte.)
 
 **[📖 Blog: Devjobs Suite](https://blog-jorbencas.vercel.app/proyectos/devjobs-automation-suite)** · **[🔧 Instalación](https://blog-jorbencas.vercel.app/posts/instalacion-devjobs)** · **[💬 docker_help.txt](docker_help.txt)**
 
@@ -44,7 +44,7 @@ Suite auto-hospedada de **automatización con Docker**: grabación de directos, 
 | 3 | `downloader_telegram/` | Descargador masivo + CLI consolidada + uploader | [📖](https://blog-jorbencas.vercel.app/proyectos/telegram-ultimate-toolbox) | [README](downloader_telegram/README.md) |
 | 4 | `yt-to-telegram/` | Pipeline YouTube → Telegram (160 canales) | [📖](https://blog-jorbencas.vercel.app/proyectos/devjobs-automation-suite) | [README](yt-to-telegram/README.md) |
 | 5 | `pdfmanager/` | Gestor de PDFs: desbloquear, unir, dividir | [📖](https://blog-jorbencas.vercel.app/proyectos/pdf-ninja-master) | [README](pdfmanager/README.md) |
-| — | **[playcapture](https://github.com/jorbencas/playcapture)** | Extensión MV3: descarga el vídeo en reproducción (HLS/DASH/MSE) — *migrado fuera de devjobs* | — | [README](https://github.com/jorbencas/playcapture) |
+| — | **[playcapture](https://github.com/jorbencas/playcapture)** 🧩 | Extensión MV3: descarga el vídeo en reproducción (HLS/DASH/MSE) — *repo aparte* | [📖](https://blog-jorbencas.vercel.app/posts/extensiones-navegadores-playcapture) | [README](https://github.com/jorbencas/playcapture) |
 | 6 | `aula-downloader/` | Descargador de vídeos Moodle/Vimeo | — | [README](aula-downloader/README.md) |
 | 7 | `scripts/kick_download.py` | Descargador de vídeos Kick.com (API + ffmpeg) | — | [docker_help.txt](docker_help.txt#3i) |
 | 8 | `scripts/discord_monitor.py` | Bot Discord: graba streams automáticamente con OBS | — | [docker_help.txt](docker_help.txt#3j) |
@@ -219,6 +219,25 @@ pipelines de vídeo de este repo. Así `devjobs` queda sin claves de IA ni workf
 | **Workflow** | `.github/workflows/generate-projects.yml` (cron `0 */4 * * *` + manual) |
 | **Secrets** | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_REPORTS_PROYECTOS_CHANNEL_ID`, `GEMINI_API_KEY` |
 | **Docs** | [`project_generator/README.md`](https://github.com/jorbencas/test_githubActions/blob/master/project_generator/README.md) · [`SECRETS.md`](https://github.com/jorbencas/test_githubActions/blob/master/project_generator/SECRETS.md) |
+
+---
+
+## 🧩 PlayCapture — movido a repo aparte
+
+**PlayCapture** (antes `hdfull-downloader/`) ya no vive en este repositorio.
+Es una **extensión de navegador MV3** que detecta el vídeo en reproducción y lo
+descarga (HLS/DASH/MSE, mux a un MP4 con ffmpeg.wasm). Sin dependencias de los
+pipelines Docker de `devjobs`.
+
+| | |
+|---|---|
+| **Repo** | [`jorbencas/playcapture`](https://github.com/jorbencas/playcapture) |
+| **Versión** | 1.4.6 (Chrome/Edge MV3 + Firefox) |
+| **Instalar** | `chrome://extensions` → carga descomprimida (o clone del repo) |
+| **Blog** | [Extensiones de navegador y PlayCapture](https://blog-jorbencas.vercel.app/posts/extensiones-navegadores-playcapture) |
+| **Motivo** | Producto autocontenido con su propio ciclo de versiones; evita los ~31 MB del core de ffmpeg.wasm en este monorepo |
+
+En `docker_help.txt` y los aliases ya **no hay `hd_*`**; la sección 3C apunta al repo nuevo.
 
 ---
 
@@ -453,6 +472,7 @@ Artículos relacionados en [blog-jorbencas.vercel.app](https://blog-jorbencas.ve
 | [FFmpeg + yt-dlp Pipeline](https://blog-jorbencas.vercel.app/proyectos/ffmpeg-yt-dlp) | 33 modos de conversión de vídeo |
 | [Telegram Ultimate Toolbox](https://blog-jorbencas.vercel.app/proyectos/telegram-ultimate-toolbox) | Bot, uploader y descargador masivo |
 | [PDF Ninja Master](https://blog-jorbencas.vercel.app/proyectos/pdf-ninja-master) | Gestor de PDFs con Docker |
+| [Extensiones de navegador y PlayCapture](https://blog-jorbencas.vercel.app/posts/extensiones-navegadores-playcapture) | Cómo se crea una extensión MV3 (caso PlayCapture, ya en repo aparte) |
 | [Docker: ffmpeg y yt-dlp](https://blog-jorbencas.vercel.app/posts/docker-to-yt-ffmpeg_in-wls) | Guía de instalación en WLS |
 
 ---
